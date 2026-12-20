@@ -13,7 +13,7 @@
 # ==================================================
 # BAGIAN 1 - DATA PESANAN
 # ==================================================
-
+from algorithms.time_estimator import tampilkan_estimasi
 pesanan = [
     {"id": "A001", "waktu_masuk": 0, "durasi": 20, "prioritas": 2},
     {"id": "A002", "waktu_masuk": 0, "durasi": 5, "prioritas": 1},
@@ -221,11 +221,15 @@ def jalankan_semua(pesanan, judul):
     hasil_sjf = sjf(pesanan)
     hasil_priority = priority_scheduling(pesanan)
 
-    # Tampilkan hasil
+    # Tampilkan hasil dan estimasi waktu
     tampilkan_hasil("FIFO", hasil_fifo)
-    tampilkan_hasil("SJF", hasil_sjf)
-    tampilkan_hasil("PRIORITY SCHEDULING", hasil_priority)
+    tampilkan_estimasi(hasil_fifo)
 
+    tampilkan_hasil("SJF", hasil_sjf)
+    tampilkan_estimasi(hasil_sjf)
+
+    tampilkan_hasil("PRIORITY SCHEDULING", hasil_priority)
+    tampilkan_estimasi(hasil_priority)
 
 
 # ==================================================
