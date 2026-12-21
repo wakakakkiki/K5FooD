@@ -127,6 +127,10 @@ DUMMY_MENU = [
     },
 ]
 
+# [BARU Cart] Konstanta & helper keranjang
+ONGKIR = 8000
+PROMO_PERSEN = 10
+
 
 def format_rp(angka: int) -> str:
     return f"Rp {angka:,.0f}".replace(",", ".")
@@ -153,8 +157,27 @@ def urutkan_menu(daftar_menu: list, mode: str) -> list:
     return list(daftar_menu)
 
 
-def total_item_cart(cart: dict) -> int:
-    return sum(cart.values())
+# [BARU Cart] Cart sekarang list line item: {"id", "qty", "addons": [id...]}
+def cari_menu_by_id(mid: int) -> dict:
+    return next(m for m in DUMMY_MENU if m["id"] == mid)
+
+
+def harga_satuan(line: dict) -> int:
+    menu = cari_menu_by_id(line["id"])
+    addons = DEFAULT_ADDONS.get(menu["kategori"], [])
+    extra = sum(a["harga"] for a in addons if a["id"] in line["addons"])
+    return menu["harga"] + extra
+
+
+def total_item_cart(cart: list) -> int:
+    return sum(l["qty"] for l in cart)
+
+
+def hitung_ringkasan(cart: list, promo: bool):
+    subtotal = sum(harga_satuan(l) * l["qty"] for l in cart)
+    ongkir = ONGKIR if cart else 0
+    diskon = subtotal * PROMO_PERSEN // 100 if (promo and cart) else 0
+    return subtotal, ongkir, diskon, subtotal + ongkir - diskon
 
 
 def soft_shadow():
@@ -225,7 +248,8 @@ def customer_page(page: ft.Page, on_back=None):
         "sort_mode": "populer",
         "show_sort": False,
         "kategori": "Semua",
-        "cart": {},
+        "cart": [],       # [BARU Cart] list line item: {"id", "qty", "addons": [id...]}
+        "promo": False,   # [BARU Cart] status kode promo
         "lokasi": LOKASI_LIST[0],
         "show_lokasi": False,
         "show_menu_search": False,
@@ -302,6 +326,7 @@ def customer_page(page: ft.Page, on_back=None):
     )
 
     # [BARU Detail Menu] Wadah khusus tombol Order di bagian bawah (sticky)
+    # Dipakai juga oleh layar Keranjang untuk tombol Pembayaran
     detail_bottom_area = ft.Container(
         visible=False,
         bgcolor=BG_COLOR,
@@ -356,10 +381,18 @@ def customer_page(page: ft.Page, on_back=None):
             else None
         )
 
+    # [BARU Cart] Satu pintu masuk ke keranjang, addon ikut kebawa
+    def masukkan_ke_cart(item: dict, qty: int = 1, addons=None):
+        addons = sorted(addons or [])
+        for line in state["cart"]:
+            if line["id"] == item["id"] and line["addons"] == addons:
+                line["qty"] += qty
+                return
+        state["cart"].append({"id": item["id"], "qty": qty, "addons": addons})
+
     def tambah_ke_cart(item: dict):
-        mid = item["id"]
-        state["cart"][mid] = state["cart"].get(mid, 0) + 1
-        tampilkan_info(f"{item['nama']} ditambahkan ke keranjang ({state['cart'][mid]}).")
+        masukkan_ke_cart(item, 1)
+        tampilkan_info(f"{item['nama']} ditambahkan ke keranjang.")
         render_header()
         render_bottom_nav()
         page.update()
@@ -427,8 +460,7 @@ def customer_page(page: ft.Page, on_back=None):
         qty = state["detail_qty"]
         if not item or qty <= 0:
             return
-        mid = item["id"]
-        state["cart"][mid] = state["cart"].get(mid, 0) + qty
+        masukkan_ke_cart(item, qty, state["detail_addons"])
         state["tab"] = state["prev_tab"]
         state["detail_item"] = None
         tampilkan_info(f"{qty}x {item['nama']} berhasil ditambahkan ke keranjang.")
@@ -436,6 +468,248 @@ def customer_page(page: ft.Page, on_back=None):
         render_content()
         render_bottom_nav()
         page.update()
+
+    # ==========================================================
+    # [BARU Cart] Logika & layar Keranjang
+    # ==========================================================
+    def buka_keranjang():
+        if state["tab"] not in ("detail", "keranjang"):
+            state["prev_tab"] = state["tab"]
+        state["tab"] = "keranjang"
+        state["detail_item"] = None
+        state["show_notif"] = False
+        state["show_sort"] = False
+        tampilkan_info("")
+        page.title = "K5FooD - Keranjang"
+        render_content()
+        page.update()
+
+    def tutup_keranjang(e=None):
+        state["tab"] = state["prev_tab"]
+        page.title = f"K5FooD - {state['tab'].capitalize()}"
+        render_header()
+        render_content()
+        render_bottom_nav()
+        page.update()
+
+    def ubah_qty_cart(idx: int, delta: int):
+        line = state["cart"][idx]
+        line["qty"] += delta
+        if line["qty"] <= 0:
+            state["cart"].pop(idx)
+        render_content()
+        page.update()
+
+    def kosongkan_cart(e=None):
+        state["cart"].clear()
+        state["promo"] = False
+        render_content()
+        page.update()
+
+    def toggle_promo(e=None):
+        state["promo"] = not state["promo"]
+        render_content()
+        page.update()
+
+    def checkout(e=None):
+        tampilkan_info("Halaman pembayaran belum dibuat, itu next step.")
+        page.update()
+
+    def buat_kartu_cart(idx: int, line: dict):
+        menu = cari_menu_by_id(line["id"])
+        addons = DEFAULT_ADDONS.get(menu["kategori"], [])
+        nama_addon = [a["nama"] for a in addons if a["id"] in line["addons"]]
+        sub = ", ".join(nama_addon) if nama_addon else menu["deskripsi_singkat"]
+        icon_default = (
+            ft.Icons.LOCAL_CAFE_OUTLINED
+            if menu["kategori"] == "Minuman"
+            else ft.Icons.FASTFOOD_OUTLINED
+        )
+        return ft.Container(
+            bgcolor=CARD_BG,
+            border_radius=20,
+            padding=12,
+            shadow=soft_shadow(),
+            content=ft.Row(
+                spacing=12,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Container(
+                        width=76,
+                        content=load_gambar_atau_placeholder(
+                            menu["gambar"], height=76, icon_name=icon_default, border_radius=16
+                        ),
+                    ),
+                    ft.Column(
+                        expand=True,
+                        spacing=3,
+                        tight=True,
+                        controls=[
+                            ft.Text(menu["nama"], size=13, weight=ft.FontWeight.BOLD,
+                                    color=TEXT_DARK, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                            ft.Text(sub, size=10, color=TEXT_MUTED, max_lines=1,
+                                    overflow=ft.TextOverflow.ELLIPSIS),
+                            ft.Text(format_rp(harga_satuan(line) * line["qty"]), size=13,
+                                    weight=ft.FontWeight.BOLD, color=ORDER_GREEN),
+                        ],
+                    ),
+                    ft.Row(
+                        tight=True,
+                        spacing=10,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.Container(
+                                width=30, height=30, border_radius=15, bgcolor="#F0EDE6",
+                                alignment=ft.Alignment.CENTER,
+                                on_click=lambda e, i=idx: ubah_qty_cart(i, -1),
+                                content=ft.Icon(ft.Icons.REMOVE, size=16, color=TEXT_MUTED),
+                            ),
+                            ft.Text(str(line["qty"]), size=14, weight=ft.FontWeight.BOLD, color=TEXT_DARK),
+                            ft.Container(
+                                width=30, height=30, border_radius=15, bgcolor=ORDER_GREEN,
+                                alignment=ft.Alignment.CENTER,
+                                on_click=lambda e, i=idx: ubah_qty_cart(i, 1),
+                                content=ft.Icon(ft.Icons.ADD, size=16, color=CARD_BG),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        )
+
+    def baris_ringkasan(label: str, nilai: str):
+        return ft.Row(
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            controls=[
+                ft.Text(label, size=13, color=TEXT_MUTED),
+                ft.Text(nilai, size=13, weight=ft.FontWeight.BOLD, color=TEXT_DARK),
+            ],
+        )
+
+    def build_cart_view():
+        cart = state["cart"]
+        subtotal, ongkir, diskon, total = hitung_ringkasan(cart, state["promo"])
+
+        header = ft.Row(
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                ft.Row(
+                    spacing=14,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Container(
+                            width=40, height=40, border_radius=20, bgcolor=CARD_BG,
+                            shadow=soft_shadow(), alignment=ft.Alignment.CENTER,
+                            on_click=tutup_keranjang,
+                            content=ft.Icon(ft.Icons.ARROW_BACK, size=20, color=TEXT_DARK),
+                        ),
+                        ft.Text("Keranjang", font_family=FONT_HEADER, size=24,
+                                weight=ft.FontWeight.BOLD, color=ORDER_GREEN),
+                    ],
+                ),
+                ft.Container(
+                    width=40, height=40, border_radius=20, bgcolor=CARD_BG,
+                    shadow=soft_shadow(), alignment=ft.Alignment.CENTER,
+                    on_click=kosongkan_cart,
+                    content=ft.Icon(ft.Icons.DELETE_OUTLINE, size=20, color=TEXT_DARK),
+                ),
+            ],
+        )
+
+        controls = [header, info_area]
+
+        if not cart:
+            controls.append(
+                ft.Container(
+                    height=300,
+                    alignment=ft.Alignment.CENTER,
+                    content=ft.Column(
+                        tight=True,
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.Icon(ft.Icons.SHOPPING_CART_OUTLINED, size=48, color=TEXT_MUTED),
+                            ft.Text("Keranjang masih kosong", size=13, color=TEXT_MUTED),
+                        ],
+                    ),
+                )
+            )
+        else:
+            controls.extend(buat_kartu_cart(i, l) for i, l in enumerate(cart))
+
+            controls.append(
+                ft.Container(
+                    bgcolor=CARD_BG, border_radius=16, shadow=soft_shadow(),
+                    padding=ft.Padding.symmetric(horizontal=12, vertical=10),
+                    content=ft.Row(
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        spacing=12,
+                        controls=[
+                            ft.Container(
+                                width=36, height=36, border_radius=10, bgcolor="#FBF3E3",
+                                alignment=ft.Alignment.CENTER,
+                                content=ft.Icon(ft.Icons.CONFIRMATION_NUMBER_OUTLINED, size=18, color=GOLD_ACCENT),
+                            ),
+                            ft.Text(
+                                f"Promo {PROMO_PERSEN}% aktif" if state["promo"] else "Kode promo",
+                                size=14, color=TEXT_DARK, expand=True,
+                            ),
+                            ft.Container(
+                                padding=ft.Padding.symmetric(horizontal=22, vertical=9),
+                                border_radius=20, bgcolor=ORDER_GREEN,
+                                on_click=toggle_promo,
+                                content=ft.Text("Lepas" if state["promo"] else "Pakai",
+                                                size=13, weight=ft.FontWeight.BOLD, color=CARD_BG),
+                            ),
+                        ],
+                    ),
+                )
+            )
+
+            ringkasan = [
+                baris_ringkasan("Subtotal", format_rp(subtotal)),
+                baris_ringkasan("Ongkos Kirim", format_rp(ongkir)),
+            ]
+            if diskon:
+                ringkasan.append(baris_ringkasan(f"Diskon {PROMO_PERSEN}%", f"-{format_rp(diskon)}"))
+            ringkasan.append(ft.Divider(height=1, color=BORDER_LIGHT))
+            ringkasan.append(
+                ft.Row(
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Text("Total", size=15, weight=ft.FontWeight.BOLD, color=TEXT_DARK),
+                        ft.Text(format_rp(total), size=20, weight=ft.FontWeight.BOLD, color=GOLD_ACCENT),
+                    ],
+                )
+            )
+            controls.append(
+                ft.Container(
+                    bgcolor=CARD_BG, border_radius=20, shadow=soft_shadow(), padding=16,
+                    content=ft.Column(spacing=10, controls=ringkasan),
+                )
+            )
+
+        aktif = bool(cart)
+        detail_bottom_area.content = ft.Container(
+            height=50,
+            border_radius=25,
+            bgcolor=ORDER_GREEN if aktif else ft.Colors.with_opacity(0.39, ORDER_GREEN),
+            alignment=ft.Alignment.CENTER,
+            on_click=checkout if aktif else None,
+            content=ft.Row(
+                tight=True,
+                spacing=8,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Text("Pembayaran", size=15, weight=ft.FontWeight.BOLD,
+                            color=CARD_BG if aktif else TEXT_DARK),
+                    ft.Icon(ft.Icons.ARROW_FORWARD, size=18,
+                            color=CARD_BG if aktif else TEXT_DARK),
+                ],
+            ),
+        )
+        return controls
 
     def refresh_tab_aktif():
         if state["tab"] == "menu":
@@ -1312,8 +1586,8 @@ def customer_page(page: ft.Page, on_back=None):
                                 ),
                             ],
                         ),
-                    ],          
-                ),             
+                    ],
+                ),
                 ft.Column(
                     spacing=4,
                     horizontal_alignment=ft.CrossAxisAlignment.END,
@@ -1499,10 +1773,19 @@ def customer_page(page: ft.Page, on_back=None):
         )
 
     def render_content():
+        # [BARU Cart] Detail & Keranjang sama-sama layar penuh (tanpa header & bottom nav)
         is_detail = state["tab"] == "detail"
-        header_area.visible = not is_detail
-        bottom_nav_area.visible = not is_detail
-        detail_bottom_area.visible = is_detail
+        is_cart = state["tab"] == "keranjang"
+        full = is_detail or is_cart
+        header_area.visible = not full
+        bottom_nav_area.visible = not full
+        detail_bottom_area.visible = full
+
+        if is_cart:
+            content_wrapper.padding = ft.Padding.only(left=16, right=16, top=14, bottom=10)
+            content_area.spacing = 12
+            content_area.controls = build_cart_view()
+            return
 
         if is_detail:
             content_wrapper.padding = ft.Padding.all(0)
@@ -1546,13 +1829,6 @@ def customer_page(page: ft.Page, on_back=None):
                 kategori_area,
                 menu_section_header_area,
                 menu_list_area,
-            ]
-        elif state["tab"] == "keranjang":
-            jml = total_item_cart(state["cart"])
-            content_area.controls = [
-                ft.Container(height=160),
-                ft.Text("Keranjang", font_family=FONT_HEADER, size=18, weight=ft.FontWeight.BOLD, color=TEXT_DARK, text_align=ft.TextAlign.CENTER),
-                ft.Text(f"Saat ini ada {jml} item tersimpan di memori sesi.", size=13, color=TEXT_MUTED, text_align=ft.TextAlign.CENTER),
             ]
         elif state["tab"] == "profile":
             content_area.controls = [
@@ -1599,6 +1875,10 @@ def customer_page(page: ft.Page, on_back=None):
         bottom_nav_area.content = ft.Row(controls=tombol_tab)
 
     def pindah_tab(tab_baru: str):
+        # [BARU Cart] Semua ikon keranjang diarahkan ke layar keranjang penuh
+        if tab_baru == "keranjang":
+            buka_keranjang()
+            return
         state["tab"] = tab_baru
         state["detail_item"] = None
         state["show_notif"] = False
