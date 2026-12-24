@@ -388,7 +388,6 @@ def build_pembayaran_view(
         ),
     )
 
-    # Tombol sticky bawah: redup 39% sampai metode bayar dipilih
     aktif = bool(cart) and bool(metode_aktif)
     detail_bottom_area.content = ft.Container(
         height=50,

@@ -151,9 +151,10 @@ def build_profile_view(
     nama_field: ft.TextField,
     callbacks: dict,
 ) -> list:
+    alamat_list = state.get("alamat_list", ALAMAT_LIST)
     alamat_aktif = next(
-        (a for a in ALAMAT_LIST if a["id"] == state["alamat_id"]),
-        ALAMAT_LIST[0],
+        (a for a in alamat_list if a["id"] == state["alamat_id"]),
+        alamat_list[0],
     )
     metode_aktif = next(
         (m for m in METODE_BAYAR_LIST if m["id"] == state["metode_bayar"]),
@@ -412,38 +413,9 @@ def build_profile_view(
         _menu_row(
             ft.Icons.LOCATION_ON_OUTLINED,
             "Alamat Saya",
-            on_click=lambda e: callbacks["toggle_profile_section"]("alamat"),
+            on_click=callbacks["buka_alamat"],
         ),
     ]
-    if section_buka == "alamat":
-        akun_items.append(
-            ft.Container(
-                padding=ft.Padding.only(left=14, right=14, bottom=12),
-                content=ft.Row(
-                    scroll=ft.ScrollMode.AUTO,
-                    spacing=8,
-                    controls=[
-                        ft.Container(
-                            padding=ft.Padding.symmetric(horizontal=12, vertical=6),
-                            border_radius=16,
-                            bgcolor=ORDER_GREEN if state["alamat_id"] == a["id"] else "#F5F2EC",
-                            border=ft.Border.all(
-                                1,
-                                GOLD_ACCENT if state["alamat_id"] == a["id"] else BORDER_LIGHT,
-                            ),
-                            on_click=lambda e, aid=a["id"]: callbacks["pilih_alamat"](aid),
-                            content=ft.Text(
-                                f"{a['label']} • {a['alamat'].split(',')[0]}",
-                                size=11,
-                                color=GOLD_ACCENT if state["alamat_id"] == a["id"] else TEXT_DARK,
-                                weight=ft.FontWeight.W_600,
-                            ),
-                        )
-                        for a in ALAMAT_LIST
-                    ],
-                ),
-            )
-        )
 
     akun_items.append(
         _menu_row(

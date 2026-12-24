@@ -4,12 +4,11 @@ from gui.theme import (
     BG_COLOR,
     CARD_BG,
     FONT_HEADER,
-    GOLD_ACCENT,
     ORDER_GREEN,
-    TEXT_DARK,
     TEXT_MUTED,
     soft_shadow,
 )
+from gui.views import auth_page
 
 GOLD_TITLE = "#F3D37A"
 CREAM_ICON_BG = "#FAF1D6"
@@ -72,7 +71,6 @@ def _role_card(
 
 
 def _header_hero() -> ft.Container:
-    # Lingkaran dekoratif halus seperti di mockup Figma
     ring_luar = ft.Container(
         width=250,
         height=250,
@@ -163,8 +161,20 @@ def main(page: ft.Page):
 
     info_area = ft.Container(visible=False)
 
-    def buka_pembeli(e=None):
-        customer_page(page, on_back=lambda: main(page))
+    def buka_login_pembeli(e=None):
+        def masuk_customer(user_data=None):
+            customer_page(
+                page,
+                on_back=lambda: main(page),
+                user_data=user_data,
+            )
+
+        auth_page(
+            page,
+            on_success=masuk_customer,
+            on_guest=lambda: masuk_customer(None),
+            on_back=lambda: main(page),
+        )
 
     def buka_penjual(e=None):
         info_area.visible = True
@@ -243,7 +253,7 @@ def main(page: ft.Page):
                                 icon_color=ORDER_GREEN,
                                 title="Saya Pembeli",
                                 subtitle="Pilih menu dan pesan makanan",
-                                on_click=buka_pembeli,
+                                on_click=buka_login_pembeli,
                             ),
                             ft.Container(height=14),
                             _role_card(

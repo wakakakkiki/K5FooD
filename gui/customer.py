@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime
 import inspect
+import os
 import random
 import flet as ft
 
@@ -31,6 +32,8 @@ from gui.theme import (
     urutkan_menu,
 )
 from gui.views import (
+    build_alamat_form_view,
+    build_alamat_view,
     build_beranda_controls,
     build_cart_view,
     build_detail_view,
@@ -38,11 +41,13 @@ from gui.views import (
     build_pembayaran_berhasil_view,
     build_pembayaran_gagal_view,
     build_pembayaran_view,
+    build_pengaturan_view,
     build_profile_view,
     build_search_cta,
     build_search_header,
     build_search_view,
     build_sidebar_view,
+    build_ubah_profile_view,
     jalankan_animasi_berhasil,
     jalankan_animasi_gagal,
 )
@@ -76,7 +81,58 @@ def _safe_update(*ctrls):
             pass
 
 
-def customer_page(page: ft.Page, on_back=None):
+def _buat_default_alamat_list() -> list:
+    defaults = [
+        {
+            "id": "rumah",
+            "label": "Rumah",
+            "penerima": "PABLO ES GEBER",
+            "hp": "08123456789",
+            "alamat": "Jl. Ir. H. Juanda No. 101, Kec. Coblong, Kota Bandung, Jawa Barat 40135",
+            "catatan": "Lantai 2, pagar hijau",
+            "estimasi": "Estimasi tiba 20-30 mnt",
+        },
+        {
+            "id": "kantor",
+            "label": "Kantor",
+            "penerima": "Jane Laitlyn",
+            "hp": "08129876543",
+            "alamat": "Jl. Alkateri Braga, Kec. Sumur Bandung, Kota Bandung, Jawa Barat, Indonesia",
+            "catatan": "",
+            "estimasi": "Estimasi tiba 15-25 mnt",
+        },
+        {
+            "id": "kos",
+            "label": "Kos",
+            "penerima": "Jane Laitlyn",
+            "hp": "08129876543",
+            "alamat": "Jl. Dipati Ukur No. 45, Kec. Coblong, Kota Bandung, Jawa Barat 40132",
+            "catatan": "",
+            "estimasi": "Estimasi tiba 20-30 mnt",
+        },
+    ]
+    hasil = []
+    for i, d in enumerate(defaults):
+        if i < len(ALAMAT_LIST):
+            item = dict(ALAMAT_LIST[i])
+            item.update(
+                {
+                    "id": item.get("id", d["id"]),
+                    "label": item.get("label", d["label"]),
+                    "penerima": d["penerima"],
+                    "hp": d["hp"],
+                    "alamat": d["alamat"],
+                    "catatan": d["catatan"],
+                    "estimasi": item.get("estimasi", d["estimasi"]),
+                }
+            )
+            hasil.append(item)
+        else:
+            hasil.append(d)
+    return hasil
+
+
+def customer_page(page: ft.Page, on_back=None, user_data: dict | None = None):
     page.clean()
     page.title = "K5FooD - Beranda"
     page.window.width = 400
@@ -86,19 +142,21 @@ def customer_page(page: ft.Page, on_back=None):
     page.spacing = 0
     page.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
 
+    default_alamat_list = _buat_default_alamat_list()
+
     state = {
         "tab": "beranda",
         "prev_tab": "beranda",
         "search_origin_tab": "menu",
-        "search_mode": "idle",        # "idle" | "typing" | "result"
+        "search_mode": "idle",
         "search_kategori": "Semua",
         "search_history": ["Nasi goreng", "Es kopi susu", "Seblak"],
         "keyword": "",
         "sort_mode": "populer",
         "show_sort": False,
         "kategori": "Semua",
-        "cart": [],       # list line item: {"id", "qty", "addons": [id...]}
-        "promo": False,   # status kode promo
+        "cart": [],
+        "promo": False,
         "lokasi": LOKASI_LIST[0],
         "show_lokasi": False,
         "show_menu_search": False,
@@ -108,21 +166,48 @@ def customer_page(page: ft.Page, on_back=None):
         "detail_qty": 0,
         "detail_addons": set(),
         "favorit": set(),
-        "alamat_id": ALAMAT_LIST[0]["id"],
+        "alamat_id": default_alamat_list[0]["id"],
         "show_ubah_alamat": False,
         "metode_bayar": None,
-        # State status pembayaran (ubah simulasi_gagal ke True untuk tes layar Gagal)
         "last_order": None,
         "simulasi_gagal": False,
         "anim_token": 0,
         # State Profile
-        "profile_nama": "PABLO ES GEBER",
+        "profile_nama": user_data["nama"] if user_data else "PABLO ES GEBER",
         "edit_profile": False,
         "is_vip": True,
         "order_count": 0,
         "notif_aktif": True,
         "bahasa": "Indonesia",
         "profile_section": None,
+        # State Pengaturan
+        "pengaturan_origin_tab": "beranda",
+        "pengaturan_section": None,
+        "notif_pesanan": True,
+        "notif_promo": True,
+        "notif_email": False,
+        "ukuran_teks": "Sedang",
+        "izin_lokasi": True,
+        # State Ubah Profile
+        "ubah_profile_origin_tab": "pengaturan",
+        "profile_email": user_data["email"] if user_data else "nama@email.com",
+        "profile_hp": user_data["hp"] if user_data else "08123456789",
+        "profile_avatar_path": None,
+        "temp_avatar_path": None,
+        "profile_poin": 1250,
+        "show_kelola_alamat_profile": False,
+        # State Alamat
+        "alamat_origin_tab": "pengaturan",
+        "alamat_list": default_alamat_list,
+        "hapus_alamat_id": None,
+        "alamat_form_id": None,
+        "alamat_form_label": "Rumah",
+        "alamat_form_utama": False,
+        "confirm_hapus_form": False,
+        "map_pin_dx": 0.0,
+        "map_pin_dy": 0.0,
+        "map_hint": "Geser peta untuk atur titik",
+        "map_preset_idx": 0,
         # State Sidebar Drawer
         "show_drawer": False,
         "drawer_token": 0,
@@ -280,12 +365,6 @@ def customer_page(page: ft.Page, on_back=None):
 
     def on_search_focus(e):
         buka_search()
-        state["keyword"] = e.control.value
-        render_content()
-        page.update()
-
-    def on_search_focus(e):
-        buka_search()
 
     search_field = ft.TextField(
         hint_text="Cari menu...",
@@ -358,6 +437,101 @@ def customer_page(page: ft.Page, on_back=None):
         content_padding=ft.Padding.symmetric(horizontal=4, vertical=8),
         hint_style=ft.TextStyle(color=TEXT_MUTED, size=14, font_family=FONT_BODY),
         text_style=ft.TextStyle(color=TEXT_DARK, size=14, font_family=FONT_BODY),
+    )
+
+    file_picker = ft.FilePicker()
+    if hasattr(page, "services"):
+        page.services.append(file_picker)
+
+    ubah_nama_check_icon = ft.Icon(
+        ft.Icons.CHECK_CIRCLE_OUTLINE,
+        size=20,
+        color="#9E7A22",
+        visible=bool(state["profile_nama"].strip()),
+    )
+
+    def _on_ubah_nama_change(e):
+        ubah_nama_check_icon.visible = bool((e.control.value or "").strip())
+        _safe_update(ubah_nama_check_icon)
+
+    ubah_nama_field = ft.TextField(
+        hint_text="Nama lengkap...",
+        value=state["profile_nama"],
+        border=ft.InputBorder.NONE,
+        dense=True,
+        text_size=14,
+        content_padding=ft.Padding.symmetric(horizontal=2, vertical=8),
+        hint_style=ft.TextStyle(color=TEXT_MUTED, size=14, font_family=FONT_BODY),
+        text_style=ft.TextStyle(color=TEXT_DARK, size=14, font_family=FONT_BODY),
+        on_change=_on_ubah_nama_change,
+    )
+
+    ubah_email_field = ft.TextField(
+        hint_text="nama@email.com",
+        value=state["profile_email"],
+        border=ft.InputBorder.NONE,
+        dense=True,
+        keyboard_type=ft.KeyboardType.EMAIL,
+        text_size=14,
+        content_padding=ft.Padding.symmetric(horizontal=2, vertical=8),
+        hint_style=ft.TextStyle(color=TEXT_MUTED, size=14, font_family=FONT_BODY),
+        text_style=ft.TextStyle(color=TEXT_DARK, size=14, font_family=FONT_BODY),
+    )
+
+    ubah_hp_field = ft.TextField(
+        hint_text="08123456789",
+        value=state["profile_hp"],
+        border=ft.InputBorder.NONE,
+        dense=True,
+        keyboard_type=ft.KeyboardType.PHONE,
+        text_size=14,
+        content_padding=ft.Padding.symmetric(horizontal=2, vertical=8),
+        hint_style=ft.TextStyle(color=TEXT_MUTED, size=14, font_family=FONT_BODY),
+        text_style=ft.TextStyle(color=TEXT_DARK, size=14, font_family=FONT_BODY),
+    )
+
+    alamat_penerima_field = ft.TextField(
+        hint_text="Nama penerima...",
+        border=ft.InputBorder.NONE,
+        dense=True,
+        text_size=13.5,
+        content_padding=ft.Padding.symmetric(horizontal=2, vertical=8),
+        hint_style=ft.TextStyle(color=TEXT_MUTED, size=13.5, font_family=FONT_BODY),
+        text_style=ft.TextStyle(color=TEXT_DARK, size=13.5, font_family=FONT_BODY),
+    )
+
+    alamat_hp_field = ft.TextField(
+        hint_text="08xxxxxxxxxx",
+        border=ft.InputBorder.NONE,
+        dense=True,
+        keyboard_type=ft.KeyboardType.PHONE,
+        text_size=13.5,
+        content_padding=ft.Padding.symmetric(horizontal=2, vertical=8),
+        hint_style=ft.TextStyle(color=TEXT_MUTED, size=13.5, font_family=FONT_BODY),
+        text_style=ft.TextStyle(color=TEXT_DARK, size=13.5, font_family=FONT_BODY),
+    )
+
+    alamat_lengkap_field = ft.TextField(
+        hint_text="Nama jalan, nomor, kecamatan, kota, kode pos...",
+        border=ft.InputBorder.NONE,
+        dense=True,
+        multiline=True,
+        min_lines=2,
+        max_lines=3,
+        text_size=13.5,
+        content_padding=ft.Padding.symmetric(horizontal=2, vertical=8),
+        hint_style=ft.TextStyle(color=TEXT_MUTED, size=13.5, font_family=FONT_BODY),
+        text_style=ft.TextStyle(color=TEXT_DARK, size=13.5, font_family=FONT_BODY),
+    )
+
+    alamat_catatan_field = ft.TextField(
+        hint_text="Lantai 2, pagar hijau...",
+        border=ft.InputBorder.NONE,
+        dense=True,
+        text_size=13.5,
+        content_padding=ft.Padding.symmetric(horizontal=2, vertical=8),
+        hint_style=ft.TextStyle(color=TEXT_MUTED, size=13.5, font_family=FONT_BODY),
+        text_style=ft.TextStyle(color=TEXT_DARK, size=13.5, font_family=FONT_BODY),
     )
 
     def tampilkan_info(pesan: str):
@@ -458,6 +632,409 @@ def customer_page(page: ft.Page, on_back=None):
         render_content()
         page.update()
 
+    # Logika Pengaturan
+    def buka_pengaturan(e=None):
+        sembunyikan_drawer_instan()
+        if state["tab"] in ("beranda", "menu", "profile"):
+            state["pengaturan_origin_tab"] = state["tab"]
+        state["tab"] = "pengaturan"
+        state["pengaturan_section"] = None
+        tampilkan_info("")
+        page.title = "K5FooD - Pengaturan"
+        render_header()
+        render_content()
+        render_bottom_nav()
+        page.update()
+
+    def tutup_pengaturan(e=None):
+        tujuan = state.get("pengaturan_origin_tab", "beranda")
+        pindah_tab(tujuan)
+
+    def toggle_pengaturan_section(sec: str):
+        if sec == "edit_profil":
+            buka_ubah_profile()
+            return
+        if sec == "alamat":
+            buka_alamat()
+            return
+        state["pengaturan_section"] = None if state["pengaturan_section"] == sec else sec
+        render_content()
+        page.update()
+
+    def toggle_pengaturan_switch(key: str):
+        state[key] = not state.get(key, False)
+        render_content()
+        page.update()
+
+    def toggle_ukuran_teks(e=None):
+        pilihan = ["Kecil", "Sedang", "Besar"]
+        idx = pilihan.index(state.get("ukuran_teks", "Sedang"))
+        state["ukuran_teks"] = pilihan[(idx + 1) % len(pilihan)]
+        tampilkan_info(f"Ukuran teks diatur ke {state['ukuran_teks']}.")
+        render_content()
+        page.update()
+
+    def hapus_akun_konfirmasi(e=None):
+        state["cart"].clear()
+        state["favorit"].clear()
+        state["order_history"].clear()
+        state["search_history"].clear()
+        state["order_count"] = 0
+        state["pengaturan_section"] = None
+        tampilkan_info("Semua data & riwayat pesanan lokal berhasil dihapus (mode demo).")
+        render_header()
+        render_content()
+        render_bottom_nav()
+        page.update()
+
+    # Logika Ubah Profile
+    def buka_ubah_profile(e=None):
+        sembunyikan_drawer_instan()
+        if state["tab"] in ("beranda", "menu", "profile", "pengaturan"):
+            state["ubah_profile_origin_tab"] = state["tab"]
+        state["tab"] = "ubah_profile"
+        state["temp_avatar_path"] = None
+        state["show_kelola_alamat_profile"] = False
+        ubah_nama_field.value = state["profile_nama"]
+        ubah_email_field.value = state["profile_email"]
+        ubah_hp_field.value = state["profile_hp"]
+        ubah_nama_check_icon.visible = bool(state["profile_nama"].strip())
+        tampilkan_info("")
+        page.title = "K5FooD - Ubah Profile"
+        render_header()
+        render_content()
+        render_bottom_nav()
+        page.update()
+
+    def tutup_ubah_profile(e=None):
+        state["temp_avatar_path"] = None
+        state["show_kelola_alamat_profile"] = False
+        tujuan = state.get("ubah_profile_origin_tab", "pengaturan")
+        if tujuan == "pengaturan":
+            buka_pengaturan()
+        else:
+            pindah_tab(tujuan)
+
+    def simpan_ubah_profile(e=None):
+        nama_baru = (ubah_nama_field.value or "").strip()
+        email_baru = (ubah_email_field.value or "").strip()
+        hp_baru = (ubah_hp_field.value or "").strip()
+
+        if not nama_baru:
+            tampilkan_info("Nama lengkap tidak boleh kosong.")
+            page.update()
+            return
+        if "@" not in email_baru or "." not in email_baru:
+            tampilkan_info("Format email belum valid.")
+            page.update()
+            return
+        if not hp_baru:
+            tampilkan_info("Nomor HP tidak boleh kosong.")
+            page.update()
+            return
+
+        state["profile_nama"] = nama_baru.upper()
+        state["profile_email"] = email_baru
+        state["profile_hp"] = hp_baru
+        if state.get("temp_avatar_path"):
+            state["profile_avatar_path"] = state["temp_avatar_path"]
+            state["temp_avatar_path"] = None
+        state["show_kelola_alamat_profile"] = False
+
+        tujuan = state.get("ubah_profile_origin_tab", "pengaturan")
+        if tujuan == "pengaturan":
+            buka_pengaturan()
+        else:
+            pindah_tab(tujuan)
+        tampilkan_info("Perubahan profil berhasil disimpan.")
+        page.update()
+
+    def toggle_kelola_alamat_profile(e=None):
+        buka_alamat()
+
+    async def _do_pick_foto():
+        try:
+            files = await file_picker.pick_files(
+                allow_multiple=False,
+                file_type=ft.FilePickerFileType.CUSTOM,
+                allowed_extensions=["jpg", "jpeg", "png"],
+                dialog_title="Pilih Foto Profil (maks. 5MB)",
+            )
+        except Exception as ex:
+            tampilkan_info(f"Gagal membuka pemilih file: {ex}")
+            page.update()
+            return
+        if not files:
+            return
+        f = files[0]
+        path = getattr(f, "path", None)
+        if not path or not os.path.exists(path):
+            tampilkan_info("Path foto tidak tersedia pada platform ini.")
+            page.update()
+            return
+        ukuran = getattr(f, "size", None)
+        if ukuran is None:
+            ukuran = os.path.getsize(path)
+        if ukuran > 5 * 1024 * 1024:
+            tampilkan_info("Ukuran foto melebihi batas maksimal 5MB.")
+            page.update()
+            return
+        if state["tab"] == "alamat":
+            state["profile_avatar_path"] = path
+            tampilkan_info("Foto profil berhasil diperbarui.")
+        else:
+            state["temp_avatar_path"] = path
+            tampilkan_info("Foto dipilih. Klik Simpan Perubahan untuk menerapkan.")
+        render_content()
+        page.update()
+
+    def pilih_foto_profile(e=None):
+        page.run_task(_do_pick_foto)
+
+    # Logika Kelola Alamat & Form Alamat
+    PRESET_LOKASI_PETA = [
+        "Jl. Asia Afrika No. 12, Bandung, Jawa Barat 40111",
+        "Jl. Ir. H. Juanda No. 101, Kec. Coblong, Kota Bandung, Jawa Barat 40135",
+        "Jl. Alkateri Braga, Kec. Sumur Bandung, Kota Bandung, Jawa Barat 40111",
+    ]
+
+    def _sync_alamat_theme():
+        if isinstance(ALAMAT_LIST, list):
+            ALAMAT_LIST[:] = [dict(a) for a in state["alamat_list"]]
+
+    _sync_alamat_theme()
+
+    def buka_alamat(e=None):
+        sembunyikan_drawer_instan()
+        if state["tab"] in ("beranda", "menu", "profile", "pengaturan", "ubah_profile"):
+            state["alamat_origin_tab"] = state["tab"]
+        state["tab"] = "alamat"
+        state["hapus_alamat_id"] = None
+        state["confirm_hapus_form"] = False
+        tampilkan_info("")
+        page.title = "K5FooD - Alamat Tersimpan"
+        render_header()
+        render_content()
+        render_bottom_nav()
+        page.update()
+
+    def tutup_alamat(e=None):
+        state["hapus_alamat_id"] = None
+        tujuan = state.get("alamat_origin_tab", "pengaturan")
+        if tujuan == "pengaturan":
+            buka_pengaturan()
+        elif tujuan == "ubah_profile":
+            buka_ubah_profile()
+        else:
+            pindah_tab(tujuan)
+
+    def jadikan_alamat_utama(alamat_id: str):
+        state["alamat_id"] = alamat_id
+        state["hapus_alamat_id"] = None
+        tampilkan_info("Alamat utama berhasil diperbarui.")
+        render_content()
+        page.update()
+
+    def minta_hapus_alamat(alamat_id: str):
+        if len(state["alamat_list"]) <= 1:
+            tampilkan_info("Minimal harus ada 1 alamat tersimpan.")
+            page.update()
+            return
+        state["hapus_alamat_id"] = alamat_id
+        render_content()
+        page.update()
+
+    def batal_hapus_alamat(e=None):
+        state["hapus_alamat_id"] = None
+        render_content()
+        page.update()
+
+    def konfirmasi_hapus_alamat(alamat_id: str):
+        if len(state["alamat_list"]) <= 1:
+            tampilkan_info("Minimal harus ada 1 alamat tersimpan.")
+            page.update()
+            return
+        state["alamat_list"] = [
+            a for a in state["alamat_list"] if a["id"] != alamat_id
+        ]
+        if state["alamat_id"] == alamat_id and state["alamat_list"]:
+            state["alamat_id"] = state["alamat_list"][0]["id"]
+        state["hapus_alamat_id"] = None
+        _sync_alamat_theme()
+        tampilkan_info("Alamat berhasil dihapus.")
+        render_content()
+        page.update()
+
+    def buka_alamat_form(alamat_id: str | None = None):
+        state["hapus_alamat_id"] = None
+        state["confirm_hapus_form"] = False
+        state["map_pin_dx"] = 0.0
+        state["map_pin_dy"] = 0.0
+        state["map_hint"] = "Geser peta untuk atur titik"
+        state["alamat_form_id"] = alamat_id
+
+        if alamat_id is None:
+            state["alamat_form_label"] = "Rumah"
+            state["alamat_form_utama"] = False
+            alamat_penerima_field.value = state.get("profile_nama", "")
+            alamat_hp_field.value = state.get("profile_hp", "")
+            alamat_lengkap_field.value = ""
+            alamat_catatan_field.value = ""
+            page.title = "K5FooD - Tambah Alamat"
+        else:
+            item = next(
+                (a for a in state["alamat_list"] if a["id"] == alamat_id),
+                None,
+            )
+            if not item:
+                return
+            lbl = item.get("label", "Rumah")
+            state["alamat_form_label"] = lbl if lbl in ("Rumah", "Kantor") else "Lainnya"
+            state["alamat_form_utama"] = item["id"] == state["alamat_id"]
+            alamat_penerima_field.value = item.get("penerima", "")
+            alamat_hp_field.value = item.get("hp", "")
+            alamat_lengkap_field.value = item.get("alamat", "")
+            alamat_catatan_field.value = item.get("catatan", "")
+            page.title = "K5FooD - Ubah Alamat"
+
+        state["tab"] = "alamat_form"
+        tampilkan_info("")
+        render_header()
+        render_content()
+        render_bottom_nav()
+        page.update()
+
+    def tutup_alamat_form(e=None):
+        state["confirm_hapus_form"] = False
+        state["tab"] = "alamat"
+        tampilkan_info("")
+        page.title = "K5FooD - Alamat Tersimpan"
+        render_content()
+        page.update()
+
+    def pilih_label_alamat(label_baru: str):
+        state["alamat_form_label"] = label_baru
+        render_content()
+        page.update()
+
+    def toggle_alamat_utama_form(e=None):
+        state["alamat_form_utama"] = not state.get("alamat_form_utama", False)
+        render_content()
+        page.update()
+
+    def geser_peta_alamat(e):
+        dx = ambil_delta(e, "x") or 0
+        dy = ambil_delta(e, "y") or 0
+        state["map_pin_dx"] = max(-55.0, min(55.0, state.get("map_pin_dx", 0.0) + dx))
+        state["map_pin_dy"] = max(-32.0, min(32.0, state.get("map_pin_dy", 0.0) + dy))
+        state["map_hint"] = "Titik peta disesuaikan"
+        render_content()
+        page.update()
+
+    def gunakan_lokasi_saya(e=None):
+        state["map_pin_dx"] = 0.0
+        state["map_pin_dy"] = 0.0
+        state["map_hint"] = "Lokasi saat ini aktif"
+        alamat_lengkap_field.value = PRESET_LOKASI_PETA[0]
+        tampilkan_info("Titik peta & alamat disesuaikan ke lokasi saat ini (demo).")
+        render_content()
+        page.update()
+
+    def ubah_di_peta(e=None):
+        idx = (state.get("map_preset_idx", 0) + 1) % len(PRESET_LOKASI_PETA)
+        state["map_preset_idx"] = idx
+        state["map_pin_dx"] = (idx - 1) * 18.0
+        state["map_pin_dy"] = -8.0 if idx % 2 else 6.0
+        state["map_hint"] = "Titik dipindah di peta"
+        alamat_lengkap_field.value = PRESET_LOKASI_PETA[idx]
+        tampilkan_info("Pin peta & alamat berhasil diperbarui (demo).")
+        render_content()
+        page.update()
+
+    def simpan_alamat_form(e=None):
+        penerima = (alamat_penerima_field.value or "").strip()
+        hp = (alamat_hp_field.value or "").strip()
+        alamat_txt = (alamat_lengkap_field.value or "").strip()
+        catatan = (alamat_catatan_field.value or "").strip()
+        label = state.get("alamat_form_label", "Rumah")
+
+        if not penerima or not hp or not alamat_txt:
+            tampilkan_info("Nama penerima, No. HP, dan Alamat Lengkap wajib diisi.")
+            page.update()
+            return
+
+        edit_id = state.get("alamat_form_id")
+        if edit_id is None:
+            existing_ids = {a["id"] for a in state["alamat_list"]}
+            new_id = f"alamat_{random.randint(1000, 9999)}"
+            while new_id in existing_ids:
+                new_id = f"alamat_{random.randint(1000, 9999)}"
+            state["alamat_list"].append(
+                {
+                    "id": new_id,
+                    "label": label,
+                    "penerima": penerima,
+                    "hp": hp,
+                    "alamat": alamat_txt,
+                    "catatan": catatan,
+                    "estimasi": "Estimasi tiba 20-30 mnt",
+                }
+            )
+            if state.get("alamat_form_utama") or len(state["alamat_list"]) == 1:
+                state["alamat_id"] = new_id
+            pesan = "Alamat baru berhasil ditambahkan."
+        else:
+            for a in state["alamat_list"]:
+                if a["id"] == edit_id:
+                    a["label"] = label
+                    a["penerima"] = penerima
+                    a["hp"] = hp
+                    a["alamat"] = alamat_txt
+                    a["catatan"] = catatan
+                    break
+            if state.get("alamat_form_utama"):
+                state["alamat_id"] = edit_id
+            elif state["alamat_id"] == edit_id and len(state["alamat_list"]) > 1:
+                pengganti = next(
+                    (a["id"] for a in state["alamat_list"] if a["id"] != edit_id),
+                    edit_id,
+                )
+                state["alamat_id"] = pengganti
+            pesan = "Perubahan alamat berhasil disimpan."
+
+        _sync_alamat_theme()
+        state["confirm_hapus_form"] = False
+        state["tab"] = "alamat"
+        tampilkan_info(pesan)
+        page.title = "K5FooD - Alamat Tersimpan"
+        render_content()
+        page.update()
+
+    def minta_hapus_alamat_form(e=None):
+        if len(state["alamat_list"]) <= 1:
+            tampilkan_info("Minimal harus ada 1 alamat tersimpan.")
+            page.update()
+            return
+        state["confirm_hapus_form"] = True
+        render_content()
+        page.update()
+
+    def batal_hapus_alamat_form(e=None):
+        state["confirm_hapus_form"] = False
+        render_content()
+        page.update()
+
+    def konfirmasi_hapus_alamat_form(e=None):
+        edit_id = state.get("alamat_form_id")
+        if not edit_id or len(state["alamat_list"]) <= 1:
+            tampilkan_info("Minimal harus ada 1 alamat tersimpan.")
+            page.update()
+            return
+        state["confirm_hapus_form"] = False
+        state["tab"] = "alamat"
+        page.title = "K5FooD - Alamat Tersimpan"
+        konfirmasi_hapus_alamat(edit_id)
+
     # Logika animasi Sidebar Drawer
     def sembunyikan_drawer_instan():
         state["drawer_token"] += 1
@@ -506,18 +1083,7 @@ def customer_page(page: ft.Page, on_back=None):
     drawer_backdrop.on_click = tutup_drawer
 
     def drawer_ubah_profile(e=None):
-        sembunyikan_drawer_instan()
-        if state["tab"] in ("beranda", "menu"):
-            state["prev_tab"] = state["tab"]
-        state["tab"] = "profile"
-        state["edit_profile"] = True
-        nama_field.value = state["profile_nama"]
-        tampilkan_info("")
-        page.title = "K5FooD - Profile"
-        render_header()
-        render_content()
-        render_bottom_nav()
-        page.update()
+        buka_ubah_profile()
 
     def drawer_ganti_penjual(e=None):
         sembunyikan_drawer_instan()
@@ -528,8 +1094,7 @@ def customer_page(page: ft.Page, on_back=None):
         page.update()
 
     def drawer_pengaturan(e=None):
-        sembunyikan_drawer_instan()
-        pindah_tab("profile")
+        buka_pengaturan()
 
     def drawer_bantuan(e=None):
         tutup_drawer()
@@ -706,6 +1271,9 @@ def customer_page(page: ft.Page, on_back=None):
         page.update()
 
     def toggle_ubah_alamat(e=None):
+        if state["tab"] in ("pengaturan", "profile"):
+            buka_alamat()
+            return
         state["show_ubah_alamat"] = not state["show_ubah_alamat"]
         render_content()
         page.update()
@@ -713,6 +1281,9 @@ def customer_page(page: ft.Page, on_back=None):
     def pilih_alamat(alamat_id: str):
         state["alamat_id"] = alamat_id
         state["show_ubah_alamat"] = False
+        state["show_kelola_alamat_profile"] = False
+        if state.get("pengaturan_section") == "alamat":
+            state["pengaturan_section"] = None
         render_content()
         page.update()
 
@@ -734,8 +1305,8 @@ def customer_page(page: ft.Page, on_back=None):
             METODE_BAYAR_LIST[0],
         )
         alamat = next(
-            (a for a in ALAMAT_LIST if a["id"] == state["alamat_id"]),
-            ALAMAT_LIST[0],
+            (a for a in state["alamat_list"] if a["id"] == state["alamat_id"]),
+            state["alamat_list"][0] if state["alamat_list"] else ALAMAT_LIST[0],
         )
         bagian = [b.strip() for b in alamat["alamat"].split(",")]
         alamat_jalan = bagian[0]
@@ -843,17 +1414,15 @@ def customer_page(page: ft.Page, on_back=None):
         pindah_tab(tujuan)
 
     def toggle_edit_profile(e=None):
-        state["edit_profile"] = not state["edit_profile"]
-        if state["edit_profile"]:
-            nama_field.value = state["profile_nama"]
-        render_content()
-        page.update()
+        buka_ubah_profile()
 
     def simpan_profile(e=None):
         baru = (nama_field.value or "").strip()
         if baru:
             state["profile_nama"] = baru.upper()
         state["edit_profile"] = False
+        if state.get("pengaturan_section") == "edit_profil":
+            state["pengaturan_section"] = None
         tampilkan_info("Profil berhasil diperbarui.")
         render_content()
         page.update()
@@ -869,6 +1438,9 @@ def customer_page(page: ft.Page, on_back=None):
         page.update()
 
     def toggle_profile_section(sec: str):
+        if sec == "alamat":
+            buka_alamat()
+            return
         state["profile_section"] = None if state["profile_section"] == sec else sec
         render_content()
         page.update()
@@ -902,6 +1474,10 @@ def customer_page(page: ft.Page, on_back=None):
             "Pusat Bantuan": "Hubungi CS K5FooD (08:00–22:00 WIB) untuk kendala pesanan.",
             "Syarat & Ketentuan": "Pesanan diproses sesuai urutan antrean dapur (FCFS/SJF).",
             "Tentang K5FooD": "K5FooD v1.0.0 • Simulasi Antrean & Pemesanan Makanan UMKM.",
+            "Ganti Kata Sandi": "Mode demonstrasi tanpa login, kata sandi tidak diperlukan.",
+            "Kebijakan Privasi": "Data pesanan disimpan sementara di memori lokal selama demo.",
+            "Hubungi Kami": "Hubungi tim K5FooD di jam operasional 08:00–22:00 WIB.",
+            "Beri Nilai Aplikasi": "Terima kasih! Feedback kamu sangat membantu K5FooD.",
         }
         tampilkan_info(pesan_map.get(judul, judul))
         page.update()
@@ -995,6 +1571,34 @@ def customer_page(page: ft.Page, on_back=None):
         "toggle_bahasa": toggle_bahasa,
         "info_bantuan": info_bantuan,
         "keluar_akun": keluar_akun,
+        "buka_pengaturan": buka_pengaturan,
+        "tutup_pengaturan": tutup_pengaturan,
+        "toggle_pengaturan_section": toggle_pengaturan_section,
+        "toggle_pengaturan_switch": toggle_pengaturan_switch,
+        "toggle_ukuran_teks": toggle_ukuran_teks,
+        "hapus_akun_konfirmasi": hapus_akun_konfirmasi,
+        "buka_ubah_profile": buka_ubah_profile,
+        "tutup_ubah_profile": tutup_ubah_profile,
+        "simpan_ubah_profile": simpan_ubah_profile,
+        "toggle_kelola_alamat_profile": toggle_kelola_alamat_profile,
+        "pilih_foto_profile": pilih_foto_profile,
+        "buka_alamat": buka_alamat,
+        "tutup_alamat": tutup_alamat,
+        "jadikan_alamat_utama": jadikan_alamat_utama,
+        "minta_hapus_alamat": minta_hapus_alamat,
+        "batal_hapus_alamat": batal_hapus_alamat,
+        "konfirmasi_hapus_alamat": konfirmasi_hapus_alamat,
+        "buka_alamat_form": buka_alamat_form,
+        "tutup_alamat_form": tutup_alamat_form,
+        "pilih_label_alamat": pilih_label_alamat,
+        "toggle_alamat_utama_form": toggle_alamat_utama_form,
+        "geser_peta_alamat": geser_peta_alamat,
+        "gunakan_lokasi_saya": gunakan_lokasi_saya,
+        "ubah_di_peta": ubah_di_peta,
+        "simpan_alamat_form": simpan_alamat_form,
+        "minta_hapus_alamat_form": minta_hapus_alamat_form,
+        "batal_hapus_alamat_form": batal_hapus_alamat_form,
+        "konfirmasi_hapus_alamat_form": konfirmasi_hapus_alamat_form,
         "drawer_ubah_profile": drawer_ubah_profile,
         "drawer_ganti_penjual": drawer_ganti_penjual,
         "drawer_pengaturan": drawer_pengaturan,
@@ -1061,13 +1665,34 @@ def customer_page(page: ft.Page, on_back=None):
         is_pay_fail = state["tab"] == "pembayaran_gagal"
         is_profile = state["tab"] == "profile"
         is_search = state["tab"] == "search"
+        is_pengaturan = state["tab"] == "pengaturan"
+        is_ubah_profile = state["tab"] == "ubah_profile"
+        is_alamat = state["tab"] == "alamat"
+        is_alamat_form = state["tab"] == "alamat_form"
         is_status = is_pay_ok or is_pay_fail
-        full = is_detail or is_cart or is_pay or is_status or is_search
+        full = (
+            is_detail
+            or is_cart
+            or is_pay
+            or is_status
+            or is_search
+            or is_pengaturan
+            or is_ubah_profile
+            or is_alamat
+            or is_alamat_form
+        )
 
         header_area.visible = not full and not is_profile
         search_header_area.visible = is_search
         bottom_nav_area.visible = not full
-        detail_bottom_area.visible = is_detail or is_cart or is_pay
+        detail_bottom_area.visible = (
+            is_detail
+            or is_cart
+            or is_pay
+            or is_ubah_profile
+            or is_alamat
+            or is_alamat_form
+        )
 
         if is_search:
             content_area.spacing = 12
@@ -1079,6 +1704,55 @@ def customer_page(page: ft.Page, on_back=None):
             return
 
         render_search_cta()
+
+        if is_ubah_profile:
+            content_wrapper.padding = ft.Padding.only(left=16, right=16, top=14, bottom=10)
+            content_area.spacing = 14
+            content_area.controls = build_ubah_profile_view(
+                state,
+                info_area,
+                ubah_nama_field,
+                ubah_email_field,
+                ubah_hp_field,
+                ubah_nama_check_icon,
+                detail_bottom_area,
+                callbacks,
+            )
+            return
+
+        if is_alamat:
+            content_wrapper.padding = ft.Padding.only(left=16, right=16, top=14, bottom=10)
+            content_area.spacing = 12
+            content_area.controls = build_alamat_view(
+                state, info_area, detail_bottom_area, callbacks
+            )
+            return
+
+        if is_alamat_form:
+            content_wrapper.padding = ft.Padding.only(left=16, right=16, top=12, bottom=12)
+            content_area.spacing = 14
+            content_area.controls = build_alamat_form_view(
+                state,
+                info_area,
+                alamat_penerima_field,
+                alamat_hp_field,
+                alamat_lengkap_field,
+                alamat_catatan_field,
+                detail_bottom_area,
+                callbacks,
+            )
+            return
+
+        detail_bottom_area.bgcolor = BG_COLOR
+        detail_bottom_area.padding = ft.Padding.only(left=16, right=16, top=8, bottom=14)
+
+        if is_pengaturan:
+            content_wrapper.padding = ft.Padding.only(left=16, right=16, top=14, bottom=14)
+            content_area.spacing = 12
+            content_area.controls = build_pengaturan_view(
+                state, info_area, nama_field, callbacks
+            )
+            return
 
         if is_status:
             content_wrapper.padding = ft.Padding.only(left=16, right=16, top=14, bottom=18)
@@ -1204,6 +1878,11 @@ def customer_page(page: ft.Page, on_back=None):
         state["show_notif"] = False
         state["show_sort"] = False
         state["edit_profile"] = False
+        state["pengaturan_section"] = None
+        state["show_kelola_alamat_profile"] = False
+        state["temp_avatar_path"] = None
+        state["hapus_alamat_id"] = None
+        state["confirm_hapus_form"] = False
         tampilkan_info("")
         page.title = f"K5FooD - {tab_baru.capitalize()}"
         render_header()
