@@ -404,6 +404,7 @@ def tampilkan_hasil(nama, antrean):
 
 def proses_antrean(pesanan, metode):
     validasi_pesanan(pesanan)
+    metode = metode.upper()
 
     if metode == "FIFO":
         return fifo(pesanan)
@@ -416,6 +417,9 @@ def proses_antrean(pesanan, metode):
 
     elif metode == "PRIORITY":
         return priority_scheduling(pesanan)
+
+    elif metode == "WEIGHTED_PRIORITY":
+        return weighted_priority(pesanan)
 
     else:
         raise ValueError("Metode antrean tidak dikenal")

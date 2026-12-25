@@ -7,7 +7,9 @@
 from algorithms.queue_optimizer import (
     fifo,
     sjf,
+    lpt,
     priority_scheduling,
+    weighted_priority,
     evaluasi,
     validasi_pesanan,
     pesanan_uji,
@@ -45,9 +47,22 @@ assert [x["id"] for x in hasil_priority] == [
     "T002", "T001", "T003"
 ]
 
+# Menguji urutan LPT
+hasil_lpt = lpt(pesanan)
+
+assert [x["id"] for x in hasil_lpt] == [
+    "T001", "T003", "T002"
+]
+
+
+# Menguji Weighted Priority
+hasil_weighted = weighted_priority(pesanan)
+
+assert len(hasil_weighted) == len(pesanan)
+
 
 # Menguji evaluasi
-rata_tunggu, rata_turnaround, maksimal = evaluasi(hasil_sjf)
+rata_tunggu, rata_turnaround, maksimal, pesanan_terlambat, mae = evaluasi(hasil_sjf)
 
 assert round(rata_tunggu, 2) == 6.67
 assert round(rata_turnaround, 2) == 18.33
@@ -94,3 +109,10 @@ assert hasil[0]["id"] == "B001"
 assert len(hasil) == len(pesanan_uji)
 
 print("Fungsi utama: LULUS")
+
+# Menguji Weighted Priority melalui fungsi utama
+hasil_weighted = proses_antrean(pesanan, "WEIGHTED_PRIORITY")
+
+assert len(hasil_weighted) == len(pesanan)
+
+print("Weighted Priority: LULUS")
