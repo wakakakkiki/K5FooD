@@ -36,17 +36,22 @@ from gui.views import (
     build_alamat_view,
     build_beranda_controls,
     build_cart_view,
+    build_cod_view,
     build_detail_view,
+    build_ewallet_loading_view,
+    build_ewallet_view,
     build_menu_controls,
     build_pembayaran_berhasil_view,
     build_pembayaran_gagal_view,
     build_pembayaran_view,
     build_pengaturan_view,
     build_profile_view,
+    build_qris_view,
     build_search_cta,
     build_search_header,
     build_search_view,
     build_sidebar_view,
+    build_transfer_view,
     build_ubah_profile_view,
     jalankan_animasi_berhasil,
     jalankan_animasi_gagal,
@@ -1207,6 +1212,11 @@ def customer_page(page: ft.Page, on_back=None, user_data: dict | None = None):
             "detail",
             "keranjang",
             "pembayaran",
+            "pembayaran_qris",
+            "pembayaran_ewallet",
+            "pembayaran_ewallet_loading",
+            "pembayaran_transfer",
+            "pembayaran_cod",
             "pembayaran_berhasil",
             "pembayaran_gagal",
         ):
@@ -1334,6 +1344,42 @@ def customer_page(page: ft.Page, on_back=None, user_data: dict | None = None):
             "total": total,
         }
 
+        if metode["id"].lower() == "qris" and not is_retry:
+            state["tab"] = "pembayaran_qris"
+            page.title = "K5FooD - Scan QRIS"
+            tampilkan_info("")
+            render_content()
+            page.update()
+            jalankan_timer_qris()
+            return
+
+        if metode["id"].lower() == "ewallet" and not is_retry:
+            state["tab"] = "pembayaran_ewallet"
+            page.title = "K5FooD - Pembayaran E-Wallet"
+            tampilkan_info("")
+            render_content()
+            page.update()
+            jalankan_timer_ewallet()
+            return
+
+        if metode["id"].lower() == "bank" and not is_retry:
+            state["tab"] = "pembayaran_transfer"
+            page.title = "K5FooD - Transfer Bank"
+            tampilkan_info("")
+            render_content()
+            page.update()
+            jalankan_timer_transfer()
+            return
+
+        if metode["id"].lower() == "cod" and not is_retry:
+            state["cod_uang"] = None
+            state["tab"] = "pembayaran_cod"
+            page.title = "K5FooD - Bayar di Tempat (COD)"
+            tampilkan_info("")
+            render_content()
+            page.update()
+            return
+
         if state["simulasi_gagal"]:
             state["tab"] = "pembayaran_gagal"
             page.title = "K5FooD - Pembayaran Gagal"
@@ -1356,6 +1402,394 @@ def customer_page(page: ft.Page, on_back=None, user_data: dict | None = None):
                 "total": total,
             },
         )
+        state["cart"].clear()
+        state["promo"] = False
+        state["metode_bayar"] = None
+        state["show_ubah_alamat"] = False
+        state["order_count"] += 1
+        state["tab"] = "pembayaran_berhasil"
+        page.title = "K5FooD - Pesanan Berhasil"
+        tampilkan_info("")
+        render_header()
+        render_content()
+        render_bottom_nav()
+        page.update()
+        jalankan_pending_animasi()
+
+    def tutup_qris(e=None):
+        state["tab"] = "pembayaran"
+        tampilkan_info("")
+        page.title = "K5FooD - Pembayaran"
+        render_content()
+        page.update()
+
+    async def _loop_timer_qris(token: int):
+        while state["tab"] == "pembayaran_qris" and state.get("qris_timer_token") == token:
+            await asyncio.sleep(1)
+            if state["tab"] != "pembayaran_qris" or state.get("qris_timer_token") != token:
+                break
+            refs = state.get("qris_timer_refs")
+            if not refs:
+                break
+            deadline = refs["deadline"]
+            durasi = refs["durasi"]
+            sisa = max(0, int((deadline - datetime.now()).total_seconds() + 0.5))
+            menit, detik = divmod(sisa, 60)
+
+            refs["text"].value = f"{menit:02d}:{detik:02d}"
+            refs["aktif"].expand = max(1, sisa)
+            refs["aktif"].visible = sisa > 0
+            refs["sisa"].expand = max(1, durasi - sisa)
+            refs["sisa"].visible = sisa < durasi
+            _safe_update(refs["text"], refs["bar"])
+
+            if sisa <= 0:
+                tampilkan_info("Batas waktu pembayaran QRIS habis. Silakan buat pesanan ulang.")
+                _safe_update(info_area)
+                break
+
+    def jalankan_timer_qris():
+        state["qris_timer_token"] = state.get("qris_timer_token", 0) + 1
+        page.run_task(_loop_timer_qris, state["qris_timer_token"])
+
+    def konfirmasi_qris_selesai(e=None):
+        if state["simulasi_gagal"]:
+            state["tab"] = "pembayaran_gagal"
+            page.title = "K5FooD - Pembayaran Gagal"
+            render_content()
+            page.update()
+            jalankan_pending_animasi()
+            return
+
+        lo = state["last_order"] or {"total": 0}
+        if state["cart"]:
+            first_item = next(
+                (m for m in DUMMY_MENU if m["id"] == state["cart"][0]["id"]),
+                None,
+            )
+            nama_aktivitas = first_item["nama"] if first_item else "Pesanan K5FooD"
+            total_qty = sum(line["qty"] for line in state["cart"])
+        else:
+            nama_aktivitas = "Pesanan K5FooD"
+            total_qty = 0
+
+        state["order_history"].insert(
+            0,
+            {
+                "waktu": _format_waktu_id(datetime.now()),
+                "nama": nama_aktivitas,
+                "qty": total_qty,
+                "total": lo["total"],
+            },
+        )
+        state["cart"].clear()
+        state["promo"] = False
+        state["metode_bayar"] = None
+        state["show_ubah_alamat"] = False
+        state["order_count"] += 1
+        state["tab"] = "pembayaran_berhasil"
+        page.title = "K5FooD - Pesanan Berhasil"
+        tampilkan_info("")
+        render_header()
+        render_content()
+        render_bottom_nav()
+        page.update()
+        jalankan_pending_animasi()
+
+    def tutup_ewallet(e=None):
+        state["ewallet_deadline"] = None
+        state["ewallet_order_kode"] = None
+        state["tab"] = "pembayaran"
+        tampilkan_info("")
+        page.title = "K5FooD - Pembayaran"
+        render_content()
+        page.update()
+
+    def pilih_ewallet_provider(provider_id: str):
+        state["ewallet_provider"] = provider_id
+        tampilkan_info("")
+        render_content()
+        page.update()
+
+    async def _loop_timer_ewallet(token: int):
+        ewallet_tabs = ("pembayaran_ewallet", "pembayaran_ewallet_loading")
+        while state["tab"] in ewallet_tabs and state.get("ewallet_timer_token") == token:
+            await asyncio.sleep(1)
+            if state["tab"] not in ewallet_tabs or state.get("ewallet_timer_token") != token:
+                break
+            refs = state.get("ewallet_timer_refs")
+            if not refs:
+                break
+            deadline = refs["deadline"]
+            durasi = refs["durasi"]
+            sisa = max(0, int((deadline - datetime.now()).total_seconds() + 0.5))
+            menit, detik = divmod(sisa, 60)
+
+            refs["text"].value = f"{menit:02d}:{detik:02d}"
+            refs["aktif"].expand = max(1, sisa)
+            refs["aktif"].visible = sisa > 0
+            refs["sisa"].expand = max(1, durasi - sisa)
+            refs["sisa"].visible = sisa < durasi
+            _safe_update(refs["text"], refs["bar"])
+
+            if sisa <= 0:
+                tampilkan_info("Batas waktu pembayaran E-Wallet habis. Silakan buat pesanan ulang.")
+                _safe_update(info_area)
+                break
+
+    def jalankan_timer_ewallet():
+        state["ewallet_timer_token"] = state.get("ewallet_timer_token", 0) + 1
+        page.run_task(_loop_timer_ewallet, state["ewallet_timer_token"])
+
+    def mulai_bayar_ewallet(e=None):
+        hp_raw = state.get("ewallet_hp")
+        if hp_raw is None:
+            hp_raw = state.get("profile_hp") or ""
+        hp_bersih = hp_raw.strip().replace(" ", "").replace("-", "").replace("+", "")
+        if not hp_bersih.isdigit() or len(hp_bersih) < 8:
+            tampilkan_info("Masukkan nomor HP e-wallet yang valid (minimal 8 digit).")
+            page.update()
+            return
+
+        state["ewallet_hp"] = hp_raw.strip()
+        label_provider = {
+            "gopay": "GoPay",
+            "ovo": "OVO",
+            "dana": "DANA",
+            "shopeepay": "ShopeePay",
+        }.get(state.get("ewallet_provider", "gopay"), "GoPay")
+        if state["last_order"]:
+            state["last_order"]["metode_nama"] = f"E-Wallet ({label_provider})"
+
+        state["tab"] = "pembayaran_ewallet_loading"
+        page.title = f"K5FooD - Menunggu {label_provider}"
+        tampilkan_info("")
+        render_content()
+        page.update()
+        jalankan_timer_ewallet()
+
+    def tutup_ewallet_loading(e=None):
+        state["tab"] = "pembayaran_ewallet"
+        tampilkan_info("")
+        page.title = "K5FooD - Pembayaran E-Wallet"
+        render_content()
+        page.update()
+        jalankan_timer_ewallet()
+
+    def ewallet_simulasi_berhasil(e=None):
+        state["ewallet_deadline"] = None
+        state["ewallet_order_kode"] = None
+
+        lo = state["last_order"] or {"total": 0}
+        if state["cart"]:
+            first_item = next(
+                (m for m in DUMMY_MENU if m["id"] == state["cart"][0]["id"]),
+                None,
+            )
+            nama_aktivitas = first_item["nama"] if first_item else "Pesanan K5FooD"
+            total_qty = sum(line["qty"] for line in state["cart"])
+        else:
+            nama_aktivitas = "Pesanan K5FooD"
+            total_qty = 0
+
+        state["order_history"].insert(
+            0,
+            {
+                "waktu": _format_waktu_id(datetime.now()),
+                "nama": nama_aktivitas,
+                "qty": total_qty,
+                "total": lo["total"],
+            },
+        )
+        state["cart"].clear()
+        state["promo"] = False
+        state["metode_bayar"] = None
+        state["show_ubah_alamat"] = False
+        state["order_count"] += 1
+        state["tab"] = "pembayaran_berhasil"
+        page.title = "K5FooD - Pesanan Berhasil"
+        tampilkan_info("")
+        render_header()
+        render_content()
+        render_bottom_nav()
+        page.update()
+        jalankan_pending_animasi()
+
+    def ewallet_simulasi_gagal(e=None):
+        state["ewallet_deadline"] = None
+        state["ewallet_order_kode"] = None
+        state["tab"] = "pembayaran_gagal"
+        page.title = "K5FooD - Pembayaran Gagal"
+        tampilkan_info("")
+        render_content()
+        page.update()
+        jalankan_pending_animasi()
+
+    def tutup_transfer(e=None):
+        state["transfer_deadline"] = None
+        state["transfer_order_kode"] = None
+        state["tab"] = "pembayaran"
+        tampilkan_info("")
+        page.title = "K5FooD - Pembayaran"
+        render_content()
+        page.update()
+
+    def pilih_transfer_bank(bank_id: str):
+        state["transfer_bank"] = bank_id
+        tampilkan_info("")
+        render_content()
+        page.update()
+
+    async def _loop_timer_transfer(token: int):
+        while (
+            state["tab"] == "pembayaran_transfer"
+            and state.get("transfer_timer_token") == token
+        ):
+            await asyncio.sleep(1)
+            if (
+                state["tab"] != "pembayaran_transfer"
+                or state.get("transfer_timer_token") != token
+            ):
+                break
+            refs = state.get("transfer_timer_refs")
+            if not refs:
+                break
+            deadline = refs["deadline"]
+            durasi = refs["durasi"]
+            sisa = max(0, int((deadline - datetime.now()).total_seconds() + 0.5))
+            menit, detik = divmod(sisa, 60)
+
+            refs["text"].value = f"{menit:02d}:{detik:02d}"
+            refs["aktif"].expand = max(1, sisa)
+            refs["aktif"].visible = sisa > 0
+            refs["sisa"].expand = max(1, durasi - sisa)
+            refs["sisa"].visible = sisa < durasi
+            _safe_update(refs["text"], refs["bar"])
+
+            if sisa <= 0:
+                tampilkan_info(
+                    "Batas waktu transfer habis. Silakan buat pesanan ulang."
+                )
+                _safe_update(info_area)
+                break
+
+    def jalankan_timer_transfer():
+        state["transfer_timer_token"] = state.get("transfer_timer_token", 0) + 1
+        page.run_task(_loop_timer_transfer, state["transfer_timer_token"])
+
+    def konfirmasi_transfer_selesai(e=None):
+        state["transfer_deadline"] = None
+        state["transfer_order_kode"] = None
+
+        if state["simulasi_gagal"]:
+            state["tab"] = "pembayaran_gagal"
+            page.title = "K5FooD - Pembayaran Gagal"
+            render_content()
+            page.update()
+            jalankan_pending_animasi()
+            return
+
+        nama_bank = {
+            "bca": "BCA",
+            "mandiri": "Mandiri",
+            "bni": "BNI",
+            "bri": "BRI",
+        }.get(state.get("transfer_bank", "bca"), "BCA")
+        if state["last_order"]:
+            state["last_order"]["metode_nama"] = f"Transfer Bank ({nama_bank})"
+
+        lo = state["last_order"] or {"total": 0}
+        if state["cart"]:
+            first_item = next(
+                (m for m in DUMMY_MENU if m["id"] == state["cart"][0]["id"]),
+                None,
+            )
+            nama_aktivitas = first_item["nama"] if first_item else "Pesanan K5FooD"
+            total_qty = sum(line["qty"] for line in state["cart"])
+        else:
+            nama_aktivitas = "Pesanan K5FooD"
+            total_qty = 0
+
+        state["order_history"].insert(
+            0,
+            {
+                "waktu": _format_waktu_id(datetime.now()),
+                "nama": nama_aktivitas,
+                "qty": total_qty,
+                "total": lo["total"],
+            },
+        )
+        state["cart"].clear()
+        state["promo"] = False
+        state["metode_bayar"] = None
+        state["show_ubah_alamat"] = False
+        state["order_count"] += 1
+        state["tab"] = "pembayaran_berhasil"
+        page.title = "K5FooD - Pesanan Berhasil"
+        tampilkan_info("")
+        render_header()
+        render_content()
+        render_bottom_nav()
+        page.update()
+        jalankan_pending_animasi()
+
+    def tutup_cod(e=None):
+        state["cod_uang"] = None
+        state["tab"] = "pembayaran"
+        tampilkan_info("")
+        page.title = "K5FooD - Pembayaran"
+        render_content()
+        page.update()
+
+    def pilih_cod_uang(nominal: int):
+        state["cod_uang"] = nominal
+        tampilkan_info("")
+        render_content()
+        page.update()
+
+    def konfirmasi_cod_selesai(e=None):
+        if state["simulasi_gagal"]:
+            state["cod_uang"] = None
+            state["tab"] = "pembayaran_gagal"
+            page.title = "K5FooD - Pembayaran Gagal"
+            render_content()
+            page.update()
+            jalankan_pending_animasi()
+            return
+
+        lo = state["last_order"] or {"total": 0}
+        total_num = int(lo.get("total", 0))
+        uang_cod = state.get("cod_uang")
+        if not isinstance(uang_cod, (int, float)) or uang_cod < total_num:
+            uang_cod = total_num
+        if state["last_order"]:
+            state["last_order"]["metode_nama"] = (
+                "COD (Uang Pas)"
+                if uang_cod == total_num
+                else f"COD (Siap {format_rp(int(uang_cod))})"
+            )
+
+        if state["cart"]:
+            first_item = next(
+                (m for m in DUMMY_MENU if m["id"] == state["cart"][0]["id"]),
+                None,
+            )
+            nama_aktivitas = first_item["nama"] if first_item else "Pesanan K5FooD"
+            total_qty = sum(line["qty"] for line in state["cart"])
+        else:
+            nama_aktivitas = "Pesanan K5FooD"
+            total_qty = 0
+
+        state["order_history"].insert(
+            0,
+            {
+                "waktu": _format_waktu_id(datetime.now()),
+                "nama": nama_aktivitas,
+                "qty": total_qty,
+                "total": lo["total"],
+            },
+        )
+        state["cod_uang"] = None
         state["cart"].clear()
         state["promo"] = False
         state["metode_bayar"] = None
@@ -1555,6 +1989,20 @@ def customer_page(page: ft.Page, on_back=None, user_data: dict | None = None):
         "pilih_metode_bayar": pilih_metode_bayar,
         "info_ongkir": info_ongkir,
         "konfirmasi_pembayaran": konfirmasi_pembayaran,
+        "tutup_qris": tutup_qris,
+        "konfirmasi_qris_selesai": konfirmasi_qris_selesai,
+        "tutup_ewallet": tutup_ewallet,
+        "pilih_ewallet_provider": pilih_ewallet_provider,
+        "mulai_bayar_ewallet": mulai_bayar_ewallet,
+        "tutup_ewallet_loading": tutup_ewallet_loading,
+        "ewallet_simulasi_berhasil": ewallet_simulasi_berhasil,
+        "ewallet_simulasi_gagal": ewallet_simulasi_gagal,
+        "tutup_transfer": tutup_transfer,
+        "pilih_transfer_bank": pilih_transfer_bank,
+        "konfirmasi_transfer_selesai": konfirmasi_transfer_selesai,
+        "tutup_cod": tutup_cod,
+        "pilih_cod_uang": pilih_cod_uang,
+        "konfirmasi_cod_selesai": konfirmasi_cod_selesai,
         "lacak_pesanan": lacak_pesanan,
         "kembali_ke_beranda": kembali_ke_beranda,
         "coba_lagi_pembayaran": coba_lagi_pembayaran,
@@ -1661,6 +2109,11 @@ def customer_page(page: ft.Page, on_back=None, user_data: dict | None = None):
         is_detail = state["tab"] == "detail"
         is_cart = state["tab"] == "keranjang"
         is_pay = state["tab"] == "pembayaran"
+        is_qris = state["tab"] == "pembayaran_qris"
+        is_ewallet = state["tab"] == "pembayaran_ewallet"
+        is_ewallet_loading = state["tab"] == "pembayaran_ewallet_loading"
+        is_transfer = state["tab"] == "pembayaran_transfer"
+        is_cod = state["tab"] == "pembayaran_cod"
         is_pay_ok = state["tab"] == "pembayaran_berhasil"
         is_pay_fail = state["tab"] == "pembayaran_gagal"
         is_profile = state["tab"] == "profile"
@@ -1674,6 +2127,11 @@ def customer_page(page: ft.Page, on_back=None, user_data: dict | None = None):
             is_detail
             or is_cart
             or is_pay
+            or is_qris
+            or is_ewallet
+            or is_ewallet_loading
+            or is_transfer
+            or is_cod
             or is_status
             or is_search
             or is_pengaturan
@@ -1689,6 +2147,11 @@ def customer_page(page: ft.Page, on_back=None, user_data: dict | None = None):
             is_detail
             or is_cart
             or is_pay
+            or is_qris
+            or is_ewallet
+            or is_ewallet_loading
+            or is_transfer
+            or is_cod
             or is_ubah_profile
             or is_alamat
             or is_alamat_form
@@ -1785,6 +2248,46 @@ def customer_page(page: ft.Page, on_back=None, user_data: dict | None = None):
             content_wrapper.padding = ft.Padding.only(left=16, right=16, top=14, bottom=10)
             content_area.spacing = 12
             content_area.controls = build_pembayaran_view(
+                state, info_area, detail_bottom_area, callbacks
+            )
+            return
+
+        if is_qris:
+            content_wrapper.padding = ft.Padding.only(left=16, right=16, top=14, bottom=10)
+            content_area.spacing = 12
+            content_area.controls = build_qris_view(
+                state, info_area, detail_bottom_area, callbacks
+            )
+            return
+
+        if is_ewallet:
+            content_wrapper.padding = ft.Padding.only(left=16, right=16, top=14, bottom=10)
+            content_area.spacing = 12
+            content_area.controls = build_ewallet_view(
+                state, info_area, detail_bottom_area, callbacks
+            )
+            return
+
+        if is_ewallet_loading:
+            content_wrapper.padding = ft.Padding.only(left=16, right=16, top=14, bottom=10)
+            content_area.spacing = 12
+            content_area.controls = build_ewallet_loading_view(
+                state, info_area, detail_bottom_area, callbacks
+            )
+            return
+
+        if is_transfer:
+            content_wrapper.padding = ft.Padding.only(left=16, right=16, top=14, bottom=10)
+            content_area.spacing = 12
+            content_area.controls = build_transfer_view(
+                state, info_area, detail_bottom_area, callbacks
+            )
+            return
+
+        if is_cod:
+            content_wrapper.padding = ft.Padding.only(left=16, right=16, top=14, bottom=10)
+            content_area.spacing = 12
+            content_area.controls = build_cod_view(
                 state, info_area, detail_bottom_area, callbacks
             )
             return

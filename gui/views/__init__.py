@@ -2,7 +2,14 @@ from gui.views.beranda_view import build_beranda_controls, buat_baris_grid, buat
 from gui.views.detail_view import build_detail_view
 from gui.views.keranjang_view import build_cart_view
 from gui.views.menu_view import build_menu_controls
-from gui.views.pembayaran_view import build_pembayaran_view
+from gui.views.pembayaran_view import (
+    build_cod_view,
+    build_ewallet_loading_view,
+    build_ewallet_view,
+    build_pembayaran_view,
+    build_qris_view,
+    build_transfer_view,
+)
 from gui.views.pengaturan_view import build_pengaturan_view
 from gui.views.profile_view import build_profile_view
 from gui.views.search_view import (
@@ -28,13 +35,16 @@ from gui.views.auth_view import (
     build_register_view,
 )
 
-
 __all__ = [
     "build_beranda_controls",
     "build_cart_view",
     "build_detail_view",
     "build_menu_controls",
+    "build_ewallet_loading_view",
+    "build_ewallet_view",
     "build_pembayaran_view",
+    "build_qris_view",
+    "build_transfer_view",
     "build_pembayaran_berhasil_view",
     "build_pembayaran_gagal_view",
     "build_pengaturan_view",
