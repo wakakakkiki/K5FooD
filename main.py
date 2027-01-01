@@ -1,6 +1,9 @@
+import os
 import flet as ft
 from gui.customer import customer_page
+from gui.seller import seller_page
 from gui.theme import (
+    ASSETS_DIR,
     BG_COLOR,
     CARD_BG,
     FONT_HEADER,
@@ -9,6 +12,9 @@ from gui.theme import (
     soft_shadow,
 )
 from gui.views import auth_page
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ABS_ASSETS_DIR = os.path.join(BASE_DIR, ASSETS_DIR)
 
 GOLD_TITLE = "#F3D37A"
 CREAM_ICON_BG = "#FAF1D6"
@@ -158,6 +164,9 @@ def main(page: ft.Page):
     page.padding = ft.Padding.all(0)
     page.spacing = 0
     page.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
+    page.fonts = {
+        FONT_HEADER: "/fonts/PlayfairDisplaySC-Bold.ttf",
+    }
 
     info_area = ft.Container(visible=False)
 
@@ -177,19 +186,10 @@ def main(page: ft.Page):
         )
 
     def buka_penjual(e=None):
-        info_area.visible = True
-        info_area.content = ft.Container(
-            bgcolor="#EAF2EE",
-            border_radius=12,
-            padding=ft.Padding.symmetric(horizontal=14, vertical=10),
-            content=ft.Text(
-                "Dashboard Penjual belum terhubung, siap dilanjut next step.",
-                size=12,
-                color=ORDER_GREEN,
-                text_align=ft.TextAlign.CENTER,
-            ),
+        seller_page(
+            page,
+            on_back=lambda: main(page),
         )
-        page.update()
 
     page.clean()
     page.add(
@@ -274,4 +274,4 @@ def main(page: ft.Page):
     )
 
 
-ft.run(main)
+ft.run(main, assets_dir=ABS_ASSETS_DIR)
