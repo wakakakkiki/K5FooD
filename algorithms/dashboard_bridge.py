@@ -157,11 +157,43 @@ def hitung_ringkasan_penjual(
     total_offline = sum(1 for o in data if o.get("channel") == "offline")
     total_aktif = sum(1 for o in data if o.get("status") != "selesai")
 
-    counts_status = {"baru": 0, "dimasak": 0, "siap": 0, "selesai": 0}
+    counts_status = {
+        "baru": 0,
+        "dimasak": 0,
+        "siap": 0,
+        "selesai": 0,
+        "diambil": 0,
+        "dibatalkan": 0,
+    }
     for o in data:
         st = o.get("status", "baru")
         if st in counts_status:
             counts_status[st] += 1
+
+    if not data:
+        fifo_avg = 0.0
+        trend_label = "Belum ada data"
+        trend_arah = "baseline"
+    elif metode_bersih == "FIFO":
+        fifo_avg = rata_tunggu_menit
+        trend_label = "Baseline FIFO"
+        trend_arah = "baseline"
+    else:
+        fifo_avg = evaluasi(proses_antrean(data, "FIFO"))[0]
+        if fifo_avg <= 0:
+            trend_label = "Setara FIFO"
+            trend_arah = "baseline"
+        else:
+            selisih_persen = round(((fifo_avg - rata_tunggu_menit) / fifo_avg) * 100)
+            if selisih_persen > 0:
+                trend_label = f"{selisih_persen}% lebih cepat"
+                trend_arah = "lebih_cepat"
+            elif selisih_persen < 0:
+                trend_label = f"{abs(selisih_persen)}% lebih lambat"
+                trend_arah = "lebih_lambat"
+            else:
+                trend_label = "Setara FIFO"
+                trend_arah = "baseline"
 
     return {
         "metode": metode_bersih,
@@ -172,6 +204,9 @@ def hitung_ringkasan_penjual(
         "terlambat": terlambat,
         "avg_tunggu_menit": round(rata_tunggu_menit, 2),
         "avg_tunggu_detik": int(round(rata_tunggu_menit * 60)),
+        "fifo_avg_tunggu_menit": round(fifo_avg, 2),
+        "trend_label": trend_label,
+        "trend_arah": trend_arah,
         "avg_turnaround_menit": round(rata_turnaround_menit, 2),
         "max_tunggu_menit": maksimal_menit,
         "mae": round(mae, 2) if mae is not None else None,

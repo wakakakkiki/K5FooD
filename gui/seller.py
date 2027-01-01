@@ -10,6 +10,7 @@ from algorithms.dashboard_bridge import (
     jalankan_simulasi_skenario,
 )
 from gui.theme import (
+    ASSETS_DIR,
     BG_COLOR,
     BORDER_LIGHT,
     CARD_BG,
@@ -27,8 +28,13 @@ from gui.views.penjual_dashboard_view import (
     build_penjual_bottom_nav,
 )
 from gui.views.penjual_hasil_view import build_hasil_penjual_view
+from gui.views.penjual_sidebar_view import build_penjual_sidebar
 
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PENJUAL_DOT_SIAP = "#3B6E8C"
+HEADER_GOLD_TITLE = "#D9B55A"
+HEADER_LIGHT_ICON = "#EAECE8"
+SCROLL_THRESHOLD_HEADER = 125
 
 _JUDUL_TAB = {
     "menu": (
@@ -53,10 +59,13 @@ def _state_awal_penjual() -> dict:
     skenario_awal = "kasus_a"
     defaults = SKENARIO_MAP[skenario_awal]["defaults"]
     return {
+        "penjual_nama": "Wawan mks",
+        "penjual_alamat": "Jl. Ir. H. Juanda No. 101, Kec. Coblong, Kota Bandung",
         "penjual_tab": "ringkasan",
         "penjual_status_filter": "baru",
         "antrean_filter": "semua",
         "penjual_metode": "FIFO",
+        "header_scrolled": False,
         "show_penjual_menu": False,
         "show_metode_dropdown": False,
         "penjual_pesanan": buat_data_pesanan_awal(),
@@ -66,6 +75,8 @@ def _state_awal_penjual() -> dict:
             "offline": 0,
             "terlambat": 0,
             "avg_tunggu_detik": 0,
+            "trend_label": "Baseline FIFO",
+            "trend_arah": "baseline",
         },
         "penjual_status_list": [],
         "penjual_hasil_algo": None,
@@ -85,6 +96,43 @@ def _state_awal_penjual() -> dict:
     }
 
 
+def _buat_avatar_penjual(nama: str, is_dark: bool = True) -> ft.Container:
+    border_color = HEADER_GOLD_TITLE if is_dark else PENJUAL_DOT_GOLD
+    rel_kandidat = ["image/avatar_penjual.jpg", "image/avatar_penjual.png"]
+    for rel_path in rel_kandidat:
+        abs_path = os.path.join(BASE_DIR, ASSETS_DIR, rel_path)
+        if os.path.exists(abs_path):
+            return ft.Container(
+                width=34,
+                height=34,
+                border_radius=17,
+                border=ft.Border.all(1.5, border_color),
+                clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+                content=ft.Image(
+                    src=rel_path,
+                    width=34,
+                    height=34,
+                    fit=ft.BoxFit.COVER,
+                ),
+            )
+
+    inisial = (nama.strip()[:1] or "P").upper()
+    return ft.Container(
+        width=34,
+        height=34,
+        border_radius=17,
+        bgcolor="#2C523B",
+        border=ft.Border.all(1.5, border_color),
+        alignment=ft.Alignment.CENTER,
+        content=ft.Text(
+            inisial,
+            size=13,
+            weight=ft.FontWeight.BOLD,
+            color=HEADER_GOLD_TITLE,
+        ),
+    )
+
+
 def seller_page(page: ft.Page, on_back=None):
     page.title = "K5FooD - Penjual"
     page.bgcolor = BG_COLOR
@@ -96,13 +144,53 @@ def seller_page(page: ft.Page, on_back=None):
     info_area = ft.Container(visible=False)
     overlay_area = ft.Container(
         visible=False,
-        padding=ft.Padding.only(left=20, right=20, top=10, bottom=4),
+        padding=ft.Padding.only(left=20, right=20, top=4, bottom=10),
     )
+    sidebar_layer = ft.Container(
+        left=0,
+        right=0,
+        top=0,
+        bottom=0,
+        visible=False,
+    )
+    header_box = ft.Container(
+        padding=ft.Padding.only(left=20, right=20, top=12, bottom=10),
+    )
+    header_divider = ft.Container(height=1, bgcolor=BORDER_LIGHT)
+    top_area = ft.Container(
+        bgcolor=ORDER_GREEN,
+        content=ft.Column(
+            spacing=0,
+            tight=True,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            controls=[header_box, header_divider, overlay_area],
+        ),
+    )
+
+    def _on_scroll_area(e):
+        if state.get("penjual_tab") != "ringkasan":
+            return
+        pixels = getattr(e, "pixels", 0) or 0
+        sudah_scroll = pixels > SCROLL_THRESHOLD_HEADER
+        if sudah_scroll != state.get("header_scrolled", False):
+            state["header_scrolled"] = sudah_scroll
+            _update_header_style()
+            page.update()
+
     scroll_area = ft.Column(
         expand=True,
         scroll=ft.ScrollMode.AUTO,
+        on_scroll=_on_scroll_area,
         spacing=14,
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+    )
+    scroll_wrapper = ft.Container(
+        left=0,
+        right=0,
+        top=0,
+        bottom=0,
+        padding=ft.Padding.all(0),
+        content=scroll_area,
     )
     bottom_nav_area = ft.Container(
         bgcolor=CARD_BG,
@@ -124,12 +212,14 @@ def seller_page(page: ft.Page, on_back=None):
             "avg_tunggu_detik": hasil["avg_tunggu_detik"],
             "avg_tunggu_menit": hasil["avg_tunggu_menit"],
             "mae": hasil["mae"],
+            "trend_label": hasil.get("trend_label"),
+            "trend_arah": hasil.get("trend_arah", "baseline"),
         }
         state["penjual_status_list"] = [
-            {"id": "baru", "label": "Baru", "count": counts["baru"], "dot": PENJUAL_DOT_GOLD},
-            {"id": "dimasak", "label": "Dimasak", "count": counts["dimasak"], "dot": PENJUAL_DOT_DIMASAK},
-            {"id": "siap", "label": "Siap", "count": counts["siap"], "dot": PENJUAL_DOT_SIAP},
-            {"id": "selesai", "label": "Selesai", "count": counts["selesai"], "dot": ORDER_GREEN},
+            {"id": "baru", "label": "Baru", "count": counts.get("baru", 0), "dot": PENJUAL_DOT_GOLD},
+            {"id": "dimasak", "label": "Dimasak", "count": counts.get("dimasak", 0), "dot": PENJUAL_DOT_DIMASAK},
+            {"id": "siap", "label": "Siap", "count": counts.get("siap", 0), "dot": PENJUAL_DOT_SIAP},
+            {"id": "selesai", "label": "Selesai", "count": counts.get("selesai", 0), "dot": ORDER_GREEN},
         ]
         state["penjual_hasil_algo"] = hasil
 
@@ -138,6 +228,7 @@ def seller_page(page: ft.Page, on_back=None):
         info_area.content = ft.Container(
             bgcolor="#EAF2EE",
             border_radius=12,
+            border=ft.Border.all(1, BORDER_LIGHT),
             padding=ft.Padding.symmetric(horizontal=14, vertical=10),
             content=ft.Text(
                 pesan,
@@ -151,62 +242,105 @@ def seller_page(page: ft.Page, on_back=None):
         info_area.visible = False
         info_area.content = None
 
-    def _buat_header() -> ft.Row:
-        return ft.Row(
-            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+    def _buat_header(tab_aktif: str, is_dark: bool = False) -> ft.Stack:
+        is_ringkasan = tab_aktif == "ringkasan"
+        warna_hamburger = HEADER_LIGHT_ICON if is_dark else TEXT_DARK
+        warna_judul = HEADER_GOLD_TITLE if is_dark else ORDER_GREEN
+
+        tombol_kiri = ft.Container(
+            width=38,
+            height=38,
+            border_radius=19,
+            alignment=ft.Alignment.CENTER_LEFT,
+            on_click=buka_menu_penjual,
+            content=ft.Icon(ft.Icons.MENU, size=24, color=warna_hamburger),
+        )
+
+        if is_ringkasan:
+            hasil = state.get("penjual_hasil_algo") or {}
+            counts = hasil.get("counts_status") or {}
+            ada_notif = (counts.get("baru", 0) > 0) or (hasil.get("terlambat", 0) > 0)
+
+            lapisan_bell = [
+                ft.Container(
+                    width=32,
+                    height=32,
+                    alignment=ft.Alignment.CENTER,
+                    content=ft.Icon(
+                        ft.Icons.NOTIFICATIONS_OUTLINED,
+                        size=22,
+                        color=HEADER_LIGHT_ICON if is_dark else ORDER_GREEN,
+                    ),
+                )
+            ]
+            if ada_notif:
+                lapisan_bell.append(
+                    ft.Container(
+                        right=5,
+                        top=5,
+                        width=8,
+                        height=8,
+                        border_radius=4,
+                        bgcolor=HEADER_GOLD_TITLE if is_dark else PENJUAL_DOT_GOLD,
+                    )
+                )
+
+            sisi_kanan = ft.Row(
+                spacing=8,
+                tight=True,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Container(
+                        on_click=buka_notif_penjual,
+                        content=ft.Stack(width=32, height=32, controls=lapisan_bell),
+                    ),
+                    _buat_avatar_penjual(
+                        state.get("penjual_nama", "Wawan mks"),
+                        is_dark=is_dark,
+                    ),
+                ],
+            )
+        else:
+            sisi_kanan = ft.Container(width=38, height=38)
+
+        return ft.Stack(
+            height=40,
             controls=[
                 ft.Container(
-                    width=40,
-                    height=40,
-                    border_radius=20,
+                    left=0,
+                    right=0,
+                    top=0,
+                    bottom=0,
                     alignment=ft.Alignment.CENTER,
-                    on_click=buka_menu_penjual,
-                    content=ft.Icon(ft.Icons.MENU, size=24, color=TEXT_DARK),
+                    content=ft.Text(
+                        "K5FooD",
+                        font_family=FONT_HEADER,
+                        size=19 if is_ringkasan else 18,
+                        weight=ft.FontWeight.BOLD,
+                        color=warna_judul,
+                    ),
                 ),
-                ft.Text(
-                    "K5FooD",
-                    font_family=FONT_HEADER,
-                    size=18,
-                    weight=ft.FontWeight.BOLD,
-                    color=ORDER_GREEN,
+                ft.Container(
+                    left=0,
+                    right=0,
+                    top=0,
+                    bottom=0,
+                    alignment=ft.Alignment.CENTER,
+                    content=ft.Row(
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[tombol_kiri, sisi_kanan],
+                    ),
                 ),
-                ft.Container(width=40, height=40),
             ],
         )
 
-    def _buat_panel_menu() -> ft.Container:
-        return ft.Container(
-            bgcolor=CARD_BG,
-            border_radius=16,
-            border=ft.Border.all(1, BORDER_LIGHT),
-            shadow=soft_shadow(),
-            padding=ft.Padding.symmetric(horizontal=14, vertical=10),
-            content=ft.Column(
-                spacing=8,
-                tight=True,
-                controls=[
-                    ft.Container(
-                        padding=ft.Padding.symmetric(horizontal=8, vertical=8),
-                        border_radius=10,
-                        on_click=lambda e: on_back() if on_back else None,
-                        content=ft.Row(
-                            spacing=10,
-                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                            controls=[
-                                ft.Icon(ft.Icons.SWAP_HORIZ, size=19, color=ORDER_GREEN),
-                                ft.Text(
-                                    "Kembali ke Pilih Peran",
-                                    size=13,
-                                    weight=ft.FontWeight.W_600,
-                                    color=TEXT_DARK,
-                                ),
-                            ],
-                        ),
-                    ),
-                ],
-            ),
-        )
+    def _update_header_style():
+        tab_aktif = state.get("penjual_tab", "ringkasan")
+        is_dark = (tab_aktif == "ringkasan") and (not state.get("header_scrolled", False))
+        top_area.bgcolor = ft.Colors.TRANSPARENT if is_dark else BG_COLOR
+        header_box.content = _buat_header(tab_aktif, is_dark=is_dark)
+        header_divider.visible = not is_dark
 
     def _buat_placeholder_tab(tab_id: str) -> list:
         judul, deskripsi, icon = _JUDUL_TAB[tab_id]
@@ -254,13 +388,60 @@ def seller_page(page: ft.Page, on_back=None):
 
     def buka_menu_penjual(e=None):
         state["show_metode_dropdown"] = False
+        _sembunyikan_info()
         state["show_penjual_menu"] = not state["show_penjual_menu"]
+        render()
+
+    def tutup_menu_penjual(e=None):
+        state["show_penjual_menu"] = False
+        render()
+
+    def kembali_pilih_peran(e=None):
+        state["show_penjual_menu"] = False
+        if on_back:
+            on_back()
+        else:
+            render()
+
+    def keluar_penjual(e=None):
+        state["show_penjual_menu"] = False
+        if on_back:
+            on_back()
+        else:
+            render()
+
+    def ubah_profil_penjual(e=None):
+        state["show_penjual_menu"] = False
+        _tampilkan_info("Edit profil toko siap disambung di step berikutnya.")
+        render()
+
+    def buka_pengaturan_penjual(e=None):
+        state["show_penjual_menu"] = False
+        _tampilkan_info("Halaman Pengaturan penjual siap disambung.")
+        render()
+
+    def buka_bantuan_penjual(e=None):
+        state["show_penjual_menu"] = False
+        _tampilkan_info("Pusat Bantuan penjual siap disambung.")
+        render()
+
+    def buka_notif_penjual(e=None):
+        state["show_penjual_menu"] = False
+        state["show_metode_dropdown"] = False
+        if info_area.visible:
+            _sembunyikan_info()
+        else:
+            hasil = state.get("penjual_hasil_algo") or {}
+            baru = (hasil.get("counts_status") or {}).get("baru", 0)
+            terlambat = hasil.get("terlambat", 0)
+            _tampilkan_info(f"Notifikasi: {baru} pesanan baru dan {terlambat} terlambat.")
         render()
 
     def lihat_antrean(e=None):
         state["show_penjual_menu"] = False
         state["show_metode_dropdown"] = False
         state["antrean_filter"] = "semua"
+        state["header_scrolled"] = False
         _sembunyikan_info()
         state["penjual_tab"] = "antrean"
         render()
@@ -275,9 +456,9 @@ def seller_page(page: ft.Page, on_back=None):
         state["show_penjual_menu"] = False
         state["show_metode_dropdown"] = False
         state["penjual_status_filter"] = status_id
-        if status_id == "terlambat":
-            state["antrean_filter"] = "terlambat"
-            state["penjual_tab"] = "antrean"
+        state["antrean_filter"] = status_id
+        state["header_scrolled"] = False
+        state["penjual_tab"] = "antrean"
         _sembunyikan_info()
         render()
 
@@ -287,6 +468,8 @@ def seller_page(page: ft.Page, on_back=None):
         _sembunyikan_info()
         state["sim_info"] = None
         state["sim_export_info"] = None
+        if tab_id != state.get("penjual_tab"):
+            state["header_scrolled"] = False
         state["penjual_tab"] = tab_id
         render()
 
@@ -399,6 +582,13 @@ def seller_page(page: ft.Page, on_back=None):
 
     callbacks = {
         "buka_menu_penjual": buka_menu_penjual,
+        "tutup_menu_penjual": tutup_menu_penjual,
+        "kembali_pilih_peran": kembali_pilih_peran,
+        "keluar_penjual": keluar_penjual,
+        "ubah_profil_penjual": ubah_profil_penjual,
+        "buka_pengaturan_penjual": buka_pengaturan_penjual,
+        "buka_bantuan_penjual": buka_bantuan_penjual,
+        "buka_notif_penjual": buka_notif_penjual,
         "lihat_antrean": lihat_antrean,
         "tambah_pesanan_offline": tambah_pesanan_offline,
         "pilih_status_penjual": pilih_status_penjual,
@@ -416,71 +606,86 @@ def seller_page(page: ft.Page, on_back=None):
     def render():
         _sinkron_algo()
         tab_aktif = state.get("penjual_tab", "ringkasan")
-        if tab_aktif == "ringkasan":
+        is_ringkasan = tab_aktif == "ringkasan"
+
+        _update_header_style()
+
+        if is_ringkasan:
+            scroll_wrapper.padding = ft.Padding.all(0)
+            scroll_area.spacing = 0
             konten = build_dashboard_penjual_view(state, callbacks, bottom_nav_area)[1:]
+            scroll_area.controls = konten
         elif tab_aktif == "antrean":
+            scroll_wrapper.padding = ft.Padding.only(left=20, right=20, top=63)
+            scroll_area.spacing = 14
             konten = build_antrean_penjual_view(state, callbacks, bottom_nav_area)[1:]
+            scroll_area.controls = [ft.Container(height=0), *konten, ft.Container(height=4)]
         elif tab_aktif == "hasil":
+            scroll_wrapper.padding = ft.Padding.only(left=20, right=20, top=63)
+            scroll_area.spacing = 14
             konten = build_hasil_penjual_view(state, callbacks, bottom_nav_area)[1:]
+            scroll_area.controls = [ft.Container(height=0), *konten, ft.Container(height=4)]
         else:
+            scroll_wrapper.padding = ft.Padding.only(left=20, right=20, top=63)
+            scroll_area.spacing = 14
             konten = _buat_placeholder_tab(tab_aktif)
+            scroll_area.controls = [ft.Container(height=0), *konten, ft.Container(height=4)]
 
-        sisipan = []
-        if state.get("show_penjual_menu"):
-            sisipan.append(_buat_panel_menu())
         if info_area.visible:
-            sisipan.append(info_area)
-
-        if sisipan:
             overlay_area.visible = True
             overlay_area.content = ft.Column(
                 spacing=8,
                 tight=True,
                 horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-                controls=sisipan,
+                controls=[info_area],
             )
         else:
             overlay_area.visible = False
             overlay_area.content = None
 
-        scroll_area.controls = [
-            ft.Container(height=0),
-            *konten,
-            ft.Container(height=4),
-        ]
+        if state.get("show_penjual_menu"):
+            sidebar_layer.visible = True
+            sidebar_layer.content = build_penjual_sidebar(state, callbacks)
+        else:
+            sidebar_layer.visible = False
+            sidebar_layer.content = None
+
         page.update()
 
-    top_area = ft.Container(
-        bgcolor=BG_COLOR,
-        content=ft.Column(
-            spacing=0,
-            tight=True,
-            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-            controls=[
-                ft.Container(
-                    padding=ft.Padding.only(left=20, right=20, top=12, bottom=10),
-                    content=_buat_header(),
-                ),
-                ft.Container(height=1, bgcolor=BORDER_LIGHT),
-                overlay_area,
-            ],
-        ),
+    main_layout = ft.Column(
+        expand=True,
+        spacing=0,
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+        controls=[
+            ft.Stack(
+                expand=True,
+                controls=[
+                    scroll_wrapper,
+                    ft.Container(
+                        top=0,
+                        left=0,
+                        right=0,
+                        content=top_area,
+                    ),
+                ],
+            ),
+            bottom_nav_area,
+        ],
     )
 
     page.clean()
     page.add(
-        ft.Column(
+        ft.Stack(
             expand=True,
-            spacing=0,
-            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             controls=[
-                top_area,
                 ft.Container(
-                    expand=True,
-                    padding=ft.Padding.symmetric(horizontal=20),
-                    content=scroll_area,
+                    left=0,
+                    right=0,
+                    top=0,
+                    bottom=0,
+                    content=main_layout,
                 ),
-                bottom_nav_area,
+                sidebar_layer,
             ],
         )
     )

@@ -14,7 +14,11 @@ TEXT_MUTED = "#757575"
 BORDER_LIGHT = "#EAE4DB"
 
 FONT_HEADER = "Playfair Display SC"
+FONT_HEADER_REG = "Playfair Display SC Regular"
 FONT_BODY = "Plus Jakarta Sans"
+FONT_BODY_MEDIUM = "Plus Jakarta Sans Medium"
+FONT_BODY_SEMIBOLD = "Plus Jakarta Sans SemiBold"
+FONT_BODY_BOLD = "Plus Jakarta Sans Bold"
 ASSETS_DIR = "assets"
 
 KATEGORI_LIST = [
