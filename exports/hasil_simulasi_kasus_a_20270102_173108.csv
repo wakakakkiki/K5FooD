@@ -1,0 +1,6 @@
+﻿Skenario,Jumlah Pesanan,Persen Ojol (%),Batas Toleransi (mnt),Seed,Strategi,Rata-rata Tunggu (mnt),Rata-rata Turnaround (mnt),Tunggu Maks (mnt),Terlambat,MAE (mnt),Terbaik
+Studi Kasus A,120,35,25,42,FIFO,24.0,29.1,54,68,1.16,Tidak
+Studi Kasus A,120,35,25,42,SJF,15.9,21.0,243,22,1.16,Ya
+Studi Kasus A,120,35,25,42,LPT,36.0,41.1,203,46,1.16,Tidak
+Studi Kasus A,120,35,25,42,Priority,24.5,29.6,196,36,1.16,Tidak
+Studi Kasus A,120,35,25,42,Weighted,24.6,29.7,87,58,1.16,Tidak

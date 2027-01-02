@@ -70,9 +70,33 @@ def _format_jam_masuk(waktu_masuk_menit: int) -> str:
 
 def buat_data_pesanan_awal() -> list[dict]:
     meta_awal = [
-        {"channel": "online", "status": "baru", "jumlah_item": 2},
-        {"channel": "offline", "status": "dimasak", "jumlah_item": 1},
-        {"channel": "online", "status": "baru", "jumlah_item": 3},
+        {
+            "channel": "online",
+            "status": "baru",
+            "jumlah_item": 2,
+            "items": [
+                {"nama": "Nasi Goreng Spesial", "qty": 1, "harga": 25000},
+                {"nama": "Es Kopi Susu", "qty": 1, "harga": 18000},
+            ],
+        },
+        {
+            "channel": "offline",
+            "status": "dimasak",
+            "jumlah_item": 1,
+            "items": [
+                {"nama": "Mie Ayam Bakso", "qty": 1, "harga": 27000},
+            ],
+        },
+        {
+            "channel": "online",
+            "status": "baru",
+            "jumlah_item": 3,
+            "items": [
+                {"nama": "Nasi Goreng Spesial", "qty": 1, "harga": 25000},
+                {"nama": "Mie Ayam Bakso", "qty": 1, "harga": 27000},
+                {"nama": "Soto Ayam", "qty": 1, "harga": 30000},
+            ],
+        },
     ]
     hasil = []
     for idx, item in enumerate(pesanan_default):
@@ -87,6 +111,24 @@ def buat_data_pesanan_awal() -> list[dict]:
         order.setdefault("jenis_item", "minuman")
         order.setdefault("jumlah_item", meta.get("jumlah_item", 1))
         order.setdefault("jam_masuk", _format_jam_masuk(order["waktu_masuk"]))
+
+        is_online = str(order["channel"]).lower() == "online"
+        items_default = meta.get("items") or [
+            {
+                "nama": "Nasi Goreng Spesial",
+                "qty": order["jumlah_item"],
+                "harga": 25000,
+            }
+        ]
+        order.setdefault("items", [dict(it) for it in items_default])
+        order.setdefault(
+            "total_harga",
+            sum(int(it["harga"]) * int(it["qty"]) for it in order["items"]),
+        )
+        order.setdefault("metode_bayar", "QRIS" if is_online else "Tunai")
+        order.setdefault("ongkos_kirim", 8000 if is_online else 0)
+        order.setdefault("catatan", "")
+        order.setdefault("riwayat_waktu", {"baru": order["jam_masuk"]})
         hasil.append(order)
     return hasil
 

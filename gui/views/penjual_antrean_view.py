@@ -150,7 +150,7 @@ def _panel_dropdown_metode(metode_aktif: str, on_pilih_metode) -> ft.Container:
     )
 
 
-def _kartu_pesanan(order: dict, on_ubah_status) -> ft.Container:
+def _kartu_pesanan(order: dict, on_ubah_status, on_buka_detail=None):
     status = order.get("status", "baru")
     channel = order.get("channel", "online")
     order_id = order.get("id", "-")
@@ -215,6 +215,7 @@ def _kartu_pesanan(order: dict, on_ubah_status) -> ft.Container:
         border_radius=18,
         shadow=soft_shadow(),
         padding=ft.Padding.symmetric(horizontal=14, vertical=13),
+        on_click=(lambda e, oid=order_id: on_buka_detail(oid)) if on_buka_detail else None,
         content=ft.Column(
             spacing=10,
             tight=True,
@@ -481,7 +482,13 @@ def build_antrean_penjual_view(state: dict, callbacks: dict, bottom_nav_area: ft
 
     if daftar_tampil:
         for order in daftar_tampil:
-            konten.append(_kartu_pesanan(order, callbacks["ubah_status_pesanan"]))
+            konten.append(
+                _kartu_pesanan(
+                    order,
+                    callbacks["ubah_status_pesanan"],
+                    callbacks["buka_detail_pesanan"],
+                )
+            )
     else:
         konten.append(
             ft.Container(

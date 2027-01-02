@@ -14,6 +14,8 @@ from gui.views.penjual_dashboard_view import build_penjual_bottom_nav
 
 PARAM_BG = "#F6F2EA"
 GOLD_BAR = "#B8912C"
+BEST_BADGE_BG = "#FBF0C9"
+BEST_BADGE_FG = "#7E6114"
 DIVIDER_COLOR = "#EEEAE2"
 INFO_BG = "#EAF2EE"
 ERROR_BG = "#FDE1DF"
@@ -104,14 +106,14 @@ def _tabel_perbandingan(hasil_list: list[dict]) -> ft.Container:
         controls=[
             ft.Text(
                 "Strategi",
-                expand=22,
+                expand=25,
                 size=10.5,
                 color=TEXT_MUTED,
                 weight=ft.FontWeight.W_500,
             ),
             ft.Text(
                 "Rata-rata\nTunggu",
-                expand=28,
+                expand=26,
                 size=10.5,
                 color=TEXT_MUTED,
                 weight=ft.FontWeight.W_500,
@@ -119,7 +121,7 @@ def _tabel_perbandingan(hasil_list: list[dict]) -> ft.Container:
             ),
             ft.Text(
                 "Tunggu\nMaks",
-                expand=26,
+                expand=25,
                 size=10.5,
                 color=TEXT_MUTED,
                 weight=ft.FontWeight.W_500,
@@ -139,22 +141,45 @@ def _tabel_perbandingan(hasil_list: list[dict]) -> ft.Container:
     baris_list = [header_tabel, ft.Container(height=1, bgcolor=DIVIDER_COLOR)]
     for idx, row in enumerate(hasil_list):
         is_best = bool(row.get("is_best", False))
+        label_controls = [
+            ft.Text(
+                row["label"],
+                size=13,
+                color=ORDER_GREEN,
+                weight=ft.FontWeight.BOLD if is_best else ft.FontWeight.W_600,
+            )
+        ]
+        if is_best:
+            label_controls.append(
+                ft.Container(
+                    bgcolor=BEST_BADGE_BG,
+                    border_radius=8,
+                    padding=ft.Padding.symmetric(horizontal=6, vertical=2),
+                    content=ft.Text(
+                        "Tercepat",
+                        size=8.5,
+                        weight=ft.FontWeight.BOLD,
+                        color=BEST_BADGE_FG,
+                    ),
+                )
+            )
+
         baris_list.append(
             ft.Container(
                 padding=ft.Padding.symmetric(vertical=9),
                 content=ft.Row(
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     controls=[
-                        ft.Text(
-                            row["label"],
-                            expand=22,
-                            size=13,
-                            color=ORDER_GREEN,
-                            weight=ft.FontWeight.BOLD if is_best else ft.FontWeight.W_600,
+                        ft.Column(
+                            expand=25,
+                            spacing=3,
+                            tight=True,
+                            horizontal_alignment=ft.CrossAxisAlignment.START,
+                            controls=label_controls,
                         ),
                         ft.Text(
                             f"{_fmt_angka_id(row['avg_tunggu'])} mnt",
-                            expand=28,
+                            expand=26,
                             size=12.5,
                             color=GOLD_BAR if is_best else TEXT_DARK,
                             weight=ft.FontWeight.BOLD if is_best else ft.FontWeight.W_500,
@@ -162,7 +187,7 @@ def _tabel_perbandingan(hasil_list: list[dict]) -> ft.Container:
                         ),
                         ft.Text(
                             _fmt_maks_id(row["max_tunggu"]),
-                            expand=26,
+                            expand=25,
                             size=12.5,
                             color=TEXT_DARK,
                             weight=ft.FontWeight.W_500,
@@ -452,14 +477,14 @@ def build_hasil_penjual_view(state: dict, callbacks: dict, bottom_nav_area: ft.C
     )
 
     konten = [header, judul_section, baris_chip, kartu_parameter, tombol_jalankan]
-    if sim_info:
-        konten.append(_banner_status(sim_info, is_error=sim_error))
+    if sim_info and sim_error:
+        konten.append(_banner_status(sim_info, is_error=True))
     if hasil_list:
         konten.append(_tabel_perbandingan(hasil_list))
         konten.append(_grafik_batang(hasil_list))
     konten.append(tombol_ekspor)
-    if sim_export_info:
-        konten.append(_banner_status(sim_export_info, is_error=sim_export_error))
+    if sim_export_info and sim_export_error:
+        konten.append(_banner_status(sim_export_info, is_error=True))
     konten.append(catatan_footer)
 
     bottom_nav_area.padding = ft.Padding.all(0)
